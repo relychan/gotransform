@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -20,9 +21,10 @@ func main() {
 func jsonSchemaConfiguration() error {
 	r := new(jsonschema.Reflector)
 
+	// Paths are relative to the repository root, where build.sh runs this program.
 	err := r.AddGoComments(
 		"github.com/relychan/gotransform",
-		"../",
+		"./",
 		jsonschema.WithFullComment(),
 	)
 	if err != nil {
@@ -44,10 +46,15 @@ func jsonSchemaConfiguration() error {
 		}
 	}
 
+	err = mergeGoenvconfSchema(context.Background(), reflectSchema)
+	if err != nil {
+		return err
+	}
+
 	// custom schema types
 	reflectSchema.Definitions["FieldMappingObjectConfig"].Properties.Set("type", &jsonschema.Schema{
 		Description: "Type of the field mapping config",
-		Type:        "string",
+		Type:        typeString,
 		Enum:        []any{jmes.FieldMappingTypeObject},
 	})
 	reflectSchema.Definitions["FieldMappingObjectConfig"].Required = append(
@@ -57,7 +64,7 @@ func jsonSchemaConfiguration() error {
 
 	reflectSchema.Definitions["FieldMappingEntryConfig"].Properties.Set("type", &jsonschema.Schema{
 		Description: "Type of the field mapping config",
-		Type:        "string",
+		Type:        typeString,
 		Enum:        []any{jmes.FieldMappingTypeField},
 	})
 	reflectSchema.Definitions["FieldMappingEntryConfig"].Required = append(

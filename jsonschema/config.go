@@ -17,9 +17,12 @@ package main
 import (
 	orderedmap "github.com/pb33f/ordered-map/v2"
 	"github.com/relychan/gotransform"
+	"github.com/relychan/gotransform/gotmpl"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/jsonschema"
 )
+
+const typeString = "string"
 
 type TemplateTransformerConfig gotransform.TemplateTransformerConfig
 
@@ -27,7 +30,7 @@ type TemplateTransformerConfig gotransform.TemplateTransformerConfig
 func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 	jmesPathProps := orderedmap.New[string, *jsonschema.Schema]()
 	jmesPathProps.Set("type", &jsonschema.Schema{
-		Type:        "string",
+		Type:        typeString,
 		Description: "Template type to be used for transforming response",
 		Enum:        []any{transformtypes.TransformTemplateJMESPath},
 	})
@@ -38,17 +41,22 @@ func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 
 	goTemplateProps := orderedmap.New[string, *jsonschema.Schema]()
 	goTemplateProps.Set("type", &jsonschema.Schema{
-		Type:        "string",
+		Type:        typeString,
 		Description: "Template type to be used for transforming response",
 		Enum:        []any{transformtypes.TransformTemplateGo},
 	})
 	goTemplateProps.Set("contentType", &jsonschema.Schema{
 		Description: "The expected content type to be transformed",
-		Type:        "string",
+		Type:        typeString,
 	})
 	goTemplateProps.Set("template", &jsonschema.Schema{
 		Description: "Template content to be transformed",
-		Type:        "string",
+		Type:        typeString,
+	})
+	goTemplateProps.Set("missingKey", &jsonschema.Schema{
+		Description: "What the template does when it reads a map key that does not exist. Defaults to 'default'",
+		Type:        typeString,
+		Enum:        []any{gotmpl.MissingKeyDefault, gotmpl.MissingKeyZero, gotmpl.MissingKeyError},
 	})
 
 	return &jsonschema.Schema{

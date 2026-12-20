@@ -15,7 +15,11 @@
 // Package jmes implements the transform template using JMESPath templates.
 package jmes
 
-import "github.com/relychan/gotransform/transformtypes"
+import (
+	"context"
+
+	"github.com/relychan/gotransform/transformtypes"
+)
 
 // JMESTemplateTransformer implements the transform template using JMESPath templates.
 type JMESTemplateTransformer struct {
@@ -40,6 +44,12 @@ func (jtt JMESTemplateTransformer) IsZero() bool {
 }
 
 // Transform processes and injects data into the template to transform data.
-func (jtt JMESTemplateTransformer) Transform(data any) (any, error) {
+// JMESPath evaluation cannot be interrupted, so ctx is only checked before it starts.
+func (jtt JMESTemplateTransformer) Transform(ctx context.Context, data any) (any, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, err
+	}
+
 	return jtt.template.Evaluate(data)
 }

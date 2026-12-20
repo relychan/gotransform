@@ -16,6 +16,7 @@ package gotransform
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/pb33f/go-yaml"
@@ -174,5 +175,100 @@ type: unsupported
 	err := yaml.Unmarshal([]byte(yamlData), &config)
 	if err == nil {
 		t.Fatal("expected error for unsupported type, got nil")
+	}
+}
+
+func TestTemplateTransformerConfig_MarshalRoundTrip(t *testing.T) {
+	testCases := []struct {
+		Name string
+		JSON string
+	}{
+		{
+			Name: "gotmpl",
+			JSON: `{"type":"gotmpl","contentType":"application/json","template":"{\"a\": {{ .a }}}"}`,
+		},
+		{
+			Name: "gotmpl_missing_key",
+			JSON: `{"type":"gotmpl","template":"{{ .a }}","missingKey":"error"}`,
+		},
+		{
+			Name: "jmespath_field",
+			JSON: `{"type":"jmespath","template":{"type":"field","path":"name","default":{"value":"x"}}}`,
+		},
+		{
+			Name: "jmespath_object",
+			JSON: `{"type":"jmespath","template":{"type":"object","properties":{"a":{"type":"field","path":"x"},"b":{"type":"object","properties":{"c":{"type":"field","default":{"value":1}}}}}}}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			var original TemplateTransformerConfig
+			if err := json.Unmarshal([]byte(tc.JSON), &original); err != nil {
+				t.Fatalf("failed to decode JSON: %s", err)
+			}
+
+			jsonBytes, err := json.Marshal(original)
+			if err != nil {
+				t.Fatalf("failed to encode JSON: %s", err)
+			}
+
+			var fromJSON TemplateTransformerConfig
+			if err := json.Unmarshal(jsonBytes, &fromJSON); err != nil {
+				t.Fatalf("failed to decode re-encoded JSON %s: %s", jsonBytes, err)
+			}
+
+			if !original.Equal(fromJSON) {
+				t.Errorf("JSON round trip mismatch: %s", jsonBytes)
+			}
+
+			yamlBytes, err := yaml.Marshal(original)
+			if err != nil {
+				t.Fatalf("failed to encode YAML: %s", err)
+			}
+
+			var fromYAML TemplateTransformerConfig
+			if err := yaml.Unmarshal(yamlBytes, &fromYAML); err != nil {
+				t.Fatalf("failed to decode re-encoded YAML:\n%s\nerror: %s", yamlBytes, err)
+			}
+
+			// Compare via canonical JSON: YAML decodes numbers as int while JSON uses float64.
+			yamlJSONBytes, err := json.Marshal(fromYAML)
+			if err != nil {
+				t.Fatalf("failed to encode YAML-decoded config to JSON: %s", err)
+			}
+
+			if string(yamlJSONBytes) != string(jsonBytes) {
+				t.Errorf("YAML round trip mismatch:\n%s\nexpected: %s\ngot:      %s", yamlBytes, jsonBytes, yamlJSONBytes)
+			}
+		})
+	}
+}
+
+func TestTemplateTransformerConfig_Validate_Zero(t *testing.T) {
+	err := TemplateTransformerConfig{}.Validate()
+	if !errors.Is(err, transformtypes.ErrTransformerConfigRequired) {
+		t.Fatalf("expected ErrTransformerConfigRequired, got: %v", err)
+	}
+}
+
+func TestTemplateTransformerConfig_MissingType(t *testing.T) {
+	for _, tc := range []struct{ Name, JSON, YAML string }{
+		{Name: "absent", JSON: `{"template":"x"}`, YAML: "template: x\n"},
+		{Name: "empty", JSON: `{"type":"","template":"x"}`, YAML: "type: ''\ntemplate: x\n"},
+	} {
+		t.Run(tc.Name, func(t *testing.T) {
+			var config TemplateTransformerConfig
+
+			err := json.Unmarshal([]byte(tc.JSON), &config)
+			if !errors.Is(err, transformtypes.ErrTransformerTypeRequired) {
+				t.Errorf("JSON: expected ErrTransformerTypeRequired, got: %v", err)
+			}
+
+			err = yaml.Unmarshal([]byte(tc.YAML), &config)
+			if !errors.Is(err, transformtypes.ErrTransformerTypeRequired) {
+				t.Errorf("YAML: expected ErrTransformerTypeRequired, got: %v", err)
+			}
+		})
 	}
 }

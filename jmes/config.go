@@ -20,7 +20,10 @@ import (
 	"github.com/relychan/gotransform/transformtypes"
 )
 
-// JMESTransformerConfig represents configurations for the Go template transformer.
+// keyType is the discriminator key of serialized configs.
+const keyType = "type"
+
+// JMESTransformerConfig represents configurations for the JMESPath transformer.
 type JMESTransformerConfig struct {
 	Template FieldMappingConfig `json:"template" yaml:"template"`
 }
@@ -54,7 +57,7 @@ func (jt JMESTransformerConfig) Validate() error {
 // MarshalJSON implements the json.Marshaler interface.
 func (jt JMESTransformerConfig) MarshalJSON() ([]byte, error) {
 	result := map[string]any{
-		"type":     jt.Type(),
+		keyType:    jt.Type(),
 		"template": jt.Template,
 	}
 
@@ -64,7 +67,7 @@ func (jt JMESTransformerConfig) MarshalJSON() ([]byte, error) {
 // MarshalYAML implements the yaml.Marshaler interface.
 func (jt JMESTransformerConfig) MarshalYAML() (any, error) {
 	return map[string]any{
-		"type":     jt.Type(),
+		keyType:    jt.Type(),
 		"template": jt.Template,
 	}, nil
 }

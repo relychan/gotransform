@@ -15,6 +15,8 @@
 package jmes
 
 import (
+	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/jmespath-community/go-jmespath"
@@ -282,8 +284,8 @@ func TestFieldMappingObject_Evaluate(t *testing.T) {
 		data := map[string]any{"name": "John"}
 
 		result, err := obj.Evaluate(data)
-		if err != nil {
-			t.Fatalf("expected no error, got: %v", err)
+		if !errors.Is(err, ErrFieldMappingEntryRequired) {
+			t.Fatalf("expected ErrFieldMappingEntryRequired, got: %v", err)
 		}
 
 		if result != nil {
@@ -383,4 +385,63 @@ func TestFieldMapping_IsZero(t *testing.T) {
 			t.Error("expected IsZero to return false for non-zero value")
 		}
 	})
+}
+
+func TestFieldMappingEntry_Evaluate_DefaultIsNotAliased(t *testing.T) {
+	entry := FieldMappingEntry{
+		Path: jmespath.MustCompile("missing"),
+		Default: map[string]any{
+			"nested": map[string]any{"key": "orig"},
+			"list":   []any{"a", map[string]any{"key": "orig"}},
+			"typed":  []string{"orig"},
+		},
+	}
+
+	first, err := entry.Evaluate(map[string]any{})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	firstMap := first.(map[string]any)
+	firstMap["added"] = true
+	firstMap["nested"].(map[string]any)["key"] = "mutated"
+	firstMap["list"].([]any)[0] = "mutated"
+	firstMap["list"].([]any)[1].(map[string]any)["key"] = "mutated"
+	firstMap["typed"].([]string)[0] = "mutated"
+
+	second, err := entry.Evaluate(map[string]any{})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	expected := map[string]any{
+		"nested": map[string]any{"key": "orig"},
+		"list":   []any{"a", map[string]any{"key": "orig"}},
+		"typed":  []string{"orig"},
+	}
+
+	if !reflect.DeepEqual(expected, second) {
+		t.Errorf("default was mutated through a previous result: %v", second)
+	}
+}
+
+func TestFieldMappingEntryString_EvaluateString_DefaultIsNotAliased(t *testing.T) {
+	defaultValue := "orig"
+	entry := FieldMappingEntryString{Default: &defaultValue}
+
+	first, err := entry.EvaluateString(nil)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	*first = "mutated"
+
+	second, err := entry.EvaluateString(nil)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	if *second != "orig" || defaultValue != "orig" {
+		t.Errorf("default was mutated through a previous result: %s", *second)
+	}
 }

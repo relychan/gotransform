@@ -16,11 +16,9 @@
 package gotransform
 
 import (
-	"fmt"
+	"context"
 
 	"github.com/hasura/goenvconf"
-	"github.com/relychan/gotransform/gotmpl"
-	"github.com/relychan/gotransform/jmes"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/goutils"
 )
@@ -31,7 +29,8 @@ type TemplateTransformer interface {
 	// Type returns the transform template type of this instance.
 	Type() transformtypes.TransformTemplateType
 	// Transform processes and injects data into the template to transform data.
-	Transform(data any) (any, error)
+	// It returns ctx.Err() if ctx is done before or, where the transformer supports it, during the transformation.
+	Transform(ctx context.Context, data any) (any, error)
 }
 
 // NewTransformerFromConfig creates a template transformer from configuration.
@@ -45,21 +44,10 @@ func NewTransformerFromConfig(
 		return nil, err
 	}
 
-	switch conf := config.Interface().(type) {
-	case *jmes.JMESTransformerConfig:
-		fieldMapping, err := conf.Template.Evaluate(getEnvFunc)
-		if err != nil {
-			return nil, err
-		}
-
-		return jmes.NewJMESTemplateTransformer(fieldMapping), nil
-	case *gotmpl.GoTemplateTransformerConfig:
-		return gotmpl.NewGoTemplateTransformer(name, conf)
-	default:
-		return nil, fmt.Errorf(
-			"%w: %s",
-			transformtypes.ErrUnsupportedTransformerType,
-			config.Type(),
-		)
+	entry, err := lookupTransformerType(config.Type())
+	if err != nil {
+		return nil, err
 	}
+
+	return entry.newTransformer(name, config.Interface(), getEnvFunc)
 }

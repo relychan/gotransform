@@ -15,6 +15,8 @@
 package jmes
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jmespath-community/go-jmespath"
@@ -60,7 +62,7 @@ func TestJMESTemplateTransformer_Transform(t *testing.T) {
 		transformer := NewJMESTemplateTransformer(template)
 
 		data := map[string]any{"name": "John"}
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -88,7 +90,7 @@ func TestJMESTemplateTransformer_Transform(t *testing.T) {
 			},
 		}
 
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -119,7 +121,7 @@ func TestJMESTemplateTransformer_Transform(t *testing.T) {
 			},
 		}
 
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -151,7 +153,7 @@ func TestJMESTemplateTransformer_Transform(t *testing.T) {
 		transformer := NewJMESTemplateTransformer(template)
 
 		data := map[string]any{"name": "John"}
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -160,4 +162,16 @@ func TestJMESTemplateTransformer_Transform(t *testing.T) {
 			t.Errorf("expected result to be 'default_value', got: %v", result)
 		}
 	})
+}
+
+func TestJMESTemplateTransformer_Transform_Cancelled(t *testing.T) {
+	transformer := NewJMESTemplateTransformer(NewFieldMapping(&FieldMappingEntry{Path: jmespath.MustCompile("name")}))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := transformer.Transform(ctx, map[string]any{"name": "John"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got: %v", err)
+	}
 }

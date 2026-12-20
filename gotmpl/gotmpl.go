@@ -17,10 +17,12 @@ package gotmpl
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	htmltemplate "html/template"
 	"io"
+	"mime"
 	"strings"
 	"text/template"
 
@@ -47,18 +49,39 @@ func NewGoTemplateTransformer(
 	name string,
 	config *GoTemplateTransformerConfig,
 ) (*GoTemplateTransformer, error) {
-	contentType, _, _ := strings.Cut(config.ContentType, ",")
-
-	result := &GoTemplateTransformer{
-		contentType: strings.TrimSpace(contentType),
+	contentType, err := parseMediaType(config.ContentType)
+	if err != nil {
+		return nil, fmt.Errorf("invalid content type for template %q: %w", name, err)
 	}
 
-	var err error
+	result := &GoTemplateTransformer{
+		contentType: contentType,
+	}
 
-	if config.ContentType == contentTypeHTML {
-		result.template, err = htmltemplate.New(name).Funcs(sprig.FuncMap()).Parse(config.Template)
+	// Validate before calling Option, which panics on unknown values.
+	err = config.MissingKey.Validate()
+	if err != nil {
+		return nil, fmt.Errorf("invalid missingKey option for template %q: %w", name, err)
+	}
+
+	var options []string
+
+	if config.MissingKey != "" {
+		options = append(options, "missingkey="+string(config.MissingKey))
+	}
+
+	funcMap := templateFuncMap()
+
+	if contentType == contentTypeHTML {
+		result.template, err = htmltemplate.New(name).
+			Funcs(funcMap).
+			Option(options...).
+			Parse(config.Template)
 	} else {
-		result.template, err = template.New(name).Funcs(sprig.FuncMap()).Parse(config.Template)
+		result.template, err = template.New(name).
+			Funcs(funcMap).
+			Option(options...).
+			Parse(config.Template)
 	}
 
 	if err != nil {
@@ -66,6 +89,38 @@ func NewGoTemplateTransformer(
 	}
 
 	return result, nil
+}
+
+// templateFuncMap returns the sprig functions without the ones that reach outside the template input:
+// env and expandenv read process environment variables (secrets), and getHostByName performs DNS lookups,
+// which can leak data through query names. Templates should only see the data passed to Transform.
+func templateFuncMap() map[string]any {
+	funcMap := sprig.GenericFuncMap()
+
+	for _, name := range []string{"env", "expandenv", "getHostByName"} {
+		delete(funcMap, name)
+	}
+
+	return funcMap
+}
+
+// parseMediaType returns the lower-cased media type without parameters,
+// e.g. "Application/JSON; charset=utf-8" becomes "application/json".
+// Only the first entry of a comma-separated list is used.
+func parseMediaType(raw string) (string, error) {
+	first, _, _ := strings.Cut(raw, ",")
+
+	first = strings.TrimSpace(first)
+	if first == "" {
+		return "", nil
+	}
+
+	mediaType, _, err := mime.ParseMediaType(first)
+	if err != nil {
+		return "", err
+	}
+
+	return mediaType, nil
 }
 
 // Type returns the transform template type of this instance.
@@ -85,10 +140,16 @@ func (gtt GoTemplateTransformer) Equal(target GoTemplateTransformer) bool {
 }
 
 // Transform processes and injects data into the template to transform data.
-func (gtt GoTemplateTransformer) Transform(data any) (any, error) {
+// Execution stops at the next write to the output after ctx is done, and the returned error wraps ctx.Err().
+func (gtt GoTemplateTransformer) Transform(ctx context.Context, data any) (any, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, err
+	}
+
 	var buffer bytes.Buffer
 
-	err := gtt.template.Execute(&buffer, data)
+	err = gtt.template.Execute(&contextWriter{ctx: ctx, writer: &buffer}, data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute template: %w", err)
 	}
@@ -106,4 +167,20 @@ func (gtt GoTemplateTransformer) Transform(data any) (any, error) {
 	default:
 		return buffer.String(), nil
 	}
+}
+
+// contextWriter fails writes once its context is done. Templates write their output piece by piece,
+// so this stops a long-running execution at its next write.
+type contextWriter struct {
+	ctx    context.Context //nolint:containedctx
+	writer io.Writer
+}
+
+func (cw *contextWriter) Write(p []byte) (int, error) {
+	err := cw.ctx.Err()
+	if err != nil {
+		return 0, err
+	}
+
+	return cw.writer.Write(p)
 }

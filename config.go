@@ -16,17 +16,12 @@ package gotransform
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
+	"reflect"
 
 	"github.com/pb33f/go-yaml"
-	"github.com/relychan/gotransform/gotmpl"
-	"github.com/relychan/gotransform/jmes"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/goutils"
 )
-
-var errConfigTypeRequired = errors.New("transformer config type is required")
 
 // TemplateTransformerConfig represents configurations for transforming data.
 type TemplateTransformerConfig struct {
@@ -37,6 +32,7 @@ type rawTemplateTransformerConfig struct {
 	Type transformtypes.TransformTemplateType `json:"type" yaml:"type"`
 }
 
+// Interface returns the inner config, e.g. *gotmpl.GoTemplateTransformerConfig or *jmes.JMESTransformerConfig.
 func (j TemplateTransformerConfig) Interface() transformtypes.TemplateTransformerConfig {
 	return j.TemplateTransformerConfig
 }
@@ -56,14 +52,27 @@ func (j TemplateTransformerConfig) Equal(target TemplateTransformerConfig) bool 
 		return false
 	}
 
-	switch c := j.TemplateTransformerConfig.(type) {
-	case *gotmpl.GoTemplateTransformerConfig:
-		return goutils.DeepEqual(c, target.TemplateTransformerConfig, true)
-	case *jmes.JMESTransformerConfig:
-		return goutils.DeepEqual(c, target.TemplateTransformerConfig, true)
-	default:
-		return false
+	return reflect.DeepEqual(j.TemplateTransformerConfig, target.TemplateTransformerConfig)
+}
+
+// Validate checks if the config is valid.
+// It shadows the promoted method so a zero config returns an error instead of panicking.
+func (j TemplateTransformerConfig) Validate() error {
+	if j.TemplateTransformerConfig == nil {
+		return transformtypes.ErrTransformerConfigRequired
 	}
+
+	return j.TemplateTransformerConfig.Validate()
+}
+
+// MarshalJSON implements json.Marshaler.
+func (j TemplateTransformerConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(j.TemplateTransformerConfig)
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (j TemplateTransformerConfig) MarshalYAML() (any, error) {
+	return j.TemplateTransformerConfig, nil
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -75,16 +84,12 @@ func (j *TemplateTransformerConfig) UnmarshalJSON(b []byte) error {
 		return err
 	}
 
-	var config transformtypes.TemplateTransformerConfig
-
-	switch temp.Type {
-	case transformtypes.TransformTemplateGo:
-		config = new(gotmpl.GoTemplateTransformerConfig)
-	case transformtypes.TransformTemplateJMESPath:
-		config = new(jmes.JMESTransformerConfig)
-	default:
-		return fmt.Errorf("%w: %s", transformtypes.ErrUnsupportedTransformerType, temp.Type)
+	entry, err := lookupTransformerType(temp.Type)
+	if err != nil {
+		return err
 	}
+
+	config := entry.newConfig()
 
 	err = json.Unmarshal(b, config)
 	if err != nil {
@@ -104,19 +109,15 @@ func (j *TemplateTransformerConfig) UnmarshalYAML(value *yaml.Node) error {
 	}
 
 	if rawConfigType == nil {
-		return errConfigTypeRequired
+		return transformtypes.ErrTransformerTypeRequired
 	}
 
-	var config transformtypes.TemplateTransformerConfig
-
-	switch transformtypes.TransformTemplateType(*rawConfigType) {
-	case transformtypes.TransformTemplateGo:
-		config = new(gotmpl.GoTemplateTransformerConfig)
-	case transformtypes.TransformTemplateJMESPath:
-		config = new(jmes.JMESTransformerConfig)
-	default:
-		return fmt.Errorf("%w: %s", transformtypes.ErrUnsupportedTransformerType, *rawConfigType)
+	entry, err := lookupTransformerType(transformtypes.TransformTemplateType(*rawConfigType))
+	if err != nil {
+		return err
 	}
+
+	config := entry.newConfig()
 
 	err = value.Load(config)
 	if err != nil {

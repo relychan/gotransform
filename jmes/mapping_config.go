@@ -17,12 +17,42 @@ package jmes
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
 
 	"github.com/hasura/goenvconf"
 	"github.com/jmespath-community/go-jmespath"
 	"github.com/pb33f/go-yaml"
 	"github.com/relychan/goutils"
 )
+
+// fieldMappingConfigTypes is the read-only registry of the field mapping config types that can be decoded.
+// Supporting a new field mapping type only takes a new entry here.
+var fieldMappingConfigTypes = map[FieldMappingType]func() FieldMappingConfigInterface{ //nolint:gochecknoglobals
+	FieldMappingTypeField: func() FieldMappingConfigInterface {
+		return new(FieldMappingEntryConfig)
+	},
+	FieldMappingTypeObject: func() FieldMappingConfigInterface {
+		return new(FieldMappingObjectConfig)
+	},
+}
+
+// newFieldMappingConfigOfType returns an empty config of the given field mapping type, to decode into.
+func newFieldMappingConfigOfType(
+	mappingType FieldMappingType,
+) (FieldMappingConfigInterface, error) {
+	if mappingType == "" {
+		return nil, ErrFieldMappingTypeRequired
+	}
+
+	newConfig, ok := fieldMappingConfigTypes[mappingType]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFieldMappingType, mappingType)
+	}
+
+	return newConfig(), nil
+}
 
 // FieldMappingConfigInterface abstracts the interface of a field mapping config.
 type FieldMappingConfigInterface interface {
@@ -65,20 +95,17 @@ func (fm FieldMappingConfig) Equal(target FieldMappingConfig) bool {
 		return false
 	}
 
-	if fm.Type() != target.Type() {
-		return false
-	}
+	return reflect.DeepEqual(fm.FieldMappingConfigInterface, target.FieldMappingConfigInterface)
+}
 
-	switch fmi := fm.FieldMappingConfigInterface.(type) {
-	case *FieldMappingEntryConfig:
-		return goutils.DeepEqual(fmi, target.FieldMappingConfigInterface, true)
-	case *FieldMappingEntryStringConfig:
-		return goutils.DeepEqual(fmi, target.FieldMappingConfigInterface, true)
-	case *FieldMappingObjectConfig:
-		return goutils.DeepEqual(fmi, target.FieldMappingConfigInterface, true)
-	default:
-		return false
-	}
+// MarshalJSON implements json.Marshaler.
+func (fm FieldMappingConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.FieldMappingConfigInterface)
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (fm FieldMappingConfig) MarshalYAML() (any, error) {
+	return fm.FieldMappingConfigInterface, nil
 }
 
 // UnmarshalJSON implements json.Unmarshaler.
@@ -90,15 +117,9 @@ func (fm *FieldMappingConfig) UnmarshalJSON(b []byte) error {
 		return err
 	}
 
-	var config FieldMappingConfigInterface
-
-	switch temp.Type {
-	case FieldMappingTypeObject:
-		config = new(FieldMappingObjectConfig)
-	case FieldMappingTypeField:
-		config = new(FieldMappingEntryConfig)
-	default:
-		return fmt.Errorf("%w: %s", ErrUnsupportedFieldMappingType, temp.Type)
+	config, err := newFieldMappingConfigOfType(temp.Type)
+	if err != nil {
+		return err
 	}
 
 	err = json.Unmarshal(b, config)
@@ -122,15 +143,9 @@ func (fm *FieldMappingConfig) UnmarshalYAML(value *yaml.Node) error {
 		return ErrFieldMappingTypeRequired
 	}
 
-	var config FieldMappingConfigInterface
-
-	switch FieldMappingType(*rawConfigType) {
-	case FieldMappingTypeObject:
-		config = new(FieldMappingObjectConfig)
-	case FieldMappingTypeField:
-		config = new(FieldMappingEntryConfig)
-	default:
-		return fmt.Errorf("%w: %s", ErrUnsupportedFieldMappingType, *rawConfigType)
+	config, err := newFieldMappingConfigOfType(FieldMappingType(*rawConfigType))
+	if err != nil {
+		return err
 	}
 
 	err = value.Load(config)
@@ -169,6 +184,16 @@ func (fm FieldMappingEntryConfig) Equal(target FieldMappingEntryConfig) bool {
 		goutils.DeepEqual(fm.Default, target.Default, false)
 }
 
+// MarshalJSON implements the json.Marshaler interface.
+func (fm FieldMappingEntryConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.toMap())
+}
+
+// MarshalYAML implements the yaml.Marshaler interface.
+func (fm FieldMappingEntryConfig) MarshalYAML() (any, error) {
+	return fm.toMap(), nil
+}
+
 // EvaluateEnv converts the config to the field mapping instance with environment variables.
 func (fm FieldMappingEntryConfig) EvaluateEnv() (FieldMapping, error) {
 	entry, err := fm.EvaluateEntryEnv()
@@ -199,14 +224,12 @@ func (fm FieldMappingEntryConfig) EvaluateEntry(
 
 	result := FieldMappingEntry{}
 
-	if fm.Path != nil && *fm.Path != "" {
-		jPath, err := jmespath.Compile(*fm.Path)
-		if err != nil {
-			return FieldMappingEntry{}, err
-		}
-
-		result.Path = jPath
+	jPath, err := compileJMESPath(fm.Path)
+	if err != nil {
+		return FieldMappingEntry{}, err
 	}
+
+	result.Path = jPath
 
 	if fm.Default != nil {
 		value, err := fm.Default.GetCustom(getEnvFunc)
@@ -223,6 +246,22 @@ func (fm FieldMappingEntryConfig) EvaluateEntry(
 // EvaluateEntryEnv converts the config to the field mapping entry instance.
 func (fm FieldMappingEntryConfig) EvaluateEntryEnv() (FieldMappingEntry, error) {
 	return fm.EvaluateEntry(goenvconf.GetOSEnv)
+}
+
+func (fm FieldMappingEntryConfig) toMap() map[string]any {
+	result := map[string]any{
+		keyType: fm.Type(),
+	}
+
+	if fm.Path != nil {
+		result["path"] = *fm.Path
+	}
+
+	if fm.Default != nil {
+		result["default"] = fm.Default
+	}
+
+	return result
 }
 
 // FieldMappingObjectConfig represents configurations for the object field mapping.
@@ -248,6 +287,16 @@ func (fm FieldMappingObjectConfig) Equal(target FieldMappingObjectConfig) bool {
 	return goutils.EqualMap(fm.Properties, target.Properties, true)
 }
 
+// MarshalJSON implements the json.Marshaler interface.
+func (fm FieldMappingObjectConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.toMap())
+}
+
+// MarshalYAML implements the yaml.Marshaler interface.
+func (fm FieldMappingObjectConfig) MarshalYAML() (any, error) {
+	return fm.toMap(), nil
+}
+
 // EvaluateEnv converts the config to the field mapping instance with environment variables.
 func (fm FieldMappingObjectConfig) EvaluateEnv() (FieldMapping, error) {
 	return fm.Evaluate(goenvconf.GetOSEnv)
@@ -263,7 +312,9 @@ func (fm FieldMappingObjectConfig) Evaluate(getEnvFunc goenvconf.GetEnvFunc) (Fi
 		Properties: make(map[string]FieldMapping),
 	}
 
-	for key, fieldConfig := range fm.Properties {
+	// Sorted, so that the first invalid property reported is the same on every run.
+	for _, key := range slices.Sorted(maps.Keys(fm.Properties)) {
+		fieldConfig := fm.Properties[key]
 		if fieldConfig.FieldMappingConfigInterface == nil {
 			return FieldMapping{}, fmt.Errorf("%s: %w", key, ErrFieldMappingEntryRequired)
 		}
@@ -277,6 +328,13 @@ func (fm FieldMappingObjectConfig) Evaluate(getEnvFunc goenvconf.GetEnvFunc) (Fi
 	}
 
 	return NewFieldMapping(result), nil
+}
+
+func (fm FieldMappingObjectConfig) toMap() map[string]any {
+	return map[string]any{
+		keyType:      fm.Type(),
+		"properties": fm.Properties,
+	}
 }
 
 // FieldMappingEntryStringConfig is the entry config to lookup string values with the specified JMES path.
@@ -303,6 +361,16 @@ func (fm FieldMappingEntryStringConfig) IsZero() bool {
 func (fm FieldMappingEntryStringConfig) Equal(target FieldMappingEntryStringConfig) bool {
 	return goutils.EqualComparablePtr(fm.Path, target.Path) &&
 		goutils.EqualPtr(fm.Default, target.Default)
+}
+
+// MarshalJSON implements the json.Marshaler interface.
+func (fm FieldMappingEntryStringConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.toMap())
+}
+
+// MarshalYAML implements the yaml.Marshaler interface.
+func (fm FieldMappingEntryStringConfig) MarshalYAML() (any, error) {
+	return fm.toMap(), nil
 }
 
 // EvaluateEnv converts the config to the field mapping instance with environment variables.
@@ -332,14 +400,12 @@ func (fm FieldMappingEntryStringConfig) EvaluateString(
 
 	result := FieldMappingEntryString{}
 
-	if fm.Path != nil && *fm.Path != "" {
-		jPath, err := jmespath.Compile(*fm.Path)
-		if err != nil {
-			return FieldMappingEntryString{}, err
-		}
-
-		result.Path = jPath
+	jPath, err := compileJMESPath(fm.Path)
+	if err != nil {
+		return FieldMappingEntryString{}, err
 	}
+
+	result.Path = jPath
 
 	if fm.Default != nil {
 		value, err := fm.Default.GetCustom(getEnvFunc)
@@ -348,6 +414,36 @@ func (fm FieldMappingEntryStringConfig) EvaluateString(
 		}
 
 		result.Default = &value
+	}
+
+	return result, nil
+}
+
+func (fm FieldMappingEntryStringConfig) toMap() map[string]any {
+	result := map[string]any{
+		keyType: fm.Type(),
+	}
+
+	if fm.Path != nil {
+		result["path"] = *fm.Path
+	}
+
+	if fm.Default != nil {
+		result["default"] = fm.Default
+	}
+
+	return result
+}
+
+// compileJMESPath compiles the path of a field mapping config. An empty path returns nil.
+func compileJMESPath(path *string) (jmespath.JMESPath, error) {
+	if path == nil || *path == "" {
+		return nil, nil
+	}
+
+	result, err := jmespath.Compile(*path)
+	if err != nil {
+		return nil, fmt.Errorf("%w %q: %w", ErrInvalidJMESPath, *path, err)
 	}
 
 	return result, nil

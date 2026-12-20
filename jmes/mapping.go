@@ -27,16 +27,26 @@ import (
 type FieldMappingType string
 
 const (
-	FieldMappingTypeField  FieldMappingType = "field"
+	// FieldMappingTypeField maps a single value, looked up with a JMESPath expression or taken from a default.
+	FieldMappingTypeField FieldMappingType = "field"
+	// FieldMappingTypeObject maps an object whose properties are field mappings themselves.
 	FieldMappingTypeObject FieldMappingType = "object"
 )
 
 var (
-	ErrFieldMappingTypeRequired    = errors.New("field mapping type is required")
+	// ErrFieldMappingTypeRequired occurs when a field mapping config has no type.
+	ErrFieldMappingTypeRequired = errors.New("field mapping type is required")
+	// ErrUnsupportedFieldMappingType occurs when the type of a field mapping config is not supported.
 	ErrUnsupportedFieldMappingType = errors.New("unsupported field mapping type")
-	ErrFieldMappingEntryMalformed  = errors.New("field mapping entry is malformed")
-	ErrFieldMappingEntryRequired   = errors.New("field mapping entry must not be empty")
-	ErrFieldMappingObjectRequired  = errors.New("field mapping object must not be null")
+	// ErrFieldMappingEntryMalformed occurs when the value found for a string field mapping is not a string.
+	ErrFieldMappingEntryMalformed = errors.New("field mapping entry is malformed")
+	// ErrFieldMappingEntryRequired occurs when a field mapping has neither a path nor a default value,
+	// or when a property of an object mapping is empty.
+	ErrFieldMappingEntryRequired = errors.New("field mapping entry must not be empty")
+	// ErrFieldMappingObjectRequired occurs when an object mapping config has no properties.
+	ErrFieldMappingObjectRequired = errors.New("field mapping object must not be null")
+	// ErrInvalidJMESPath occurs when the path of a field mapping is not a valid JMESPath expression.
+	ErrInvalidJMESPath = errors.New("invalid JMESPath expression")
 )
 
 // FieldMappingInterface abstracts a field mapping interface.
@@ -90,8 +100,6 @@ func (fm FieldMappingEntry) IsZero() bool {
 // Evaluate validates and transforms data with the specified JMES path.
 func (fm FieldMappingEntry) Evaluate(data any) (any, error) {
 	if fm.Path != nil {
-		var err error
-
 		result, err := fm.Path.Search(data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to evaluate mapping entry: %w", err)
@@ -102,7 +110,8 @@ func (fm FieldMappingEntry) Evaluate(data any) (any, error) {
 		}
 	}
 
-	return fm.Default, nil
+	// Copy so that callers mutating the result cannot change the default of later evaluations.
+	return goutils.Clone(fm.Default), nil
 }
 
 // FieldMappingObject is the entry to lookup object values with the specified JMES path.
@@ -133,7 +142,7 @@ func (fm FieldMappingObject) Evaluate(data any) (any, error) {
 
 	for key, field := range fm.Properties {
 		if field.FieldMappingInterface == nil {
-			return nil, nil
+			return nil, fmt.Errorf("%s: %w", key, ErrFieldMappingEntryRequired)
 		}
 
 		value, err := field.Evaluate(data)
@@ -186,7 +195,10 @@ func (fm FieldMappingEntryString) EvaluateString(data any) (*string, error) {
 	}
 
 	if fm.Default != nil {
-		return fm.Default, nil
+		// Return a new pointer so that callers cannot overwrite the default.
+		value := *fm.Default
+
+		return &value, nil
 	}
 
 	return nil, nil
