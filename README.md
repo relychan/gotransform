@@ -87,7 +87,7 @@ func main() {
 
 `Transform` takes a `context.Context`. If the context is already done, `Transform` returns `ctx.Err()` without doing any work. Pass a request's context to stop transforming data for a client that has gone away:
 
-- Go templates also stop during execution: the next write to the output after the context is done fails, and the returned error wraps `ctx.Err()`, so `errors.Is(err, context.Canceled)` works.
+- Go templates also stop during execution: the next write to the output after the context is done fails, and the returned error wraps `ctx.Err()`, so `errors.Is(err, context.Canceled)` works. A loop that writes nothing cannot be stopped until its next write.
 - JMESPath evaluation cannot be interrupted once it starts, so the context is only checked before it.
 
 ## JMESPath templates
@@ -152,6 +152,7 @@ A `gotmpl` config has these fields:
 | `template`    | yes      | Go template source. The input passed to `Transform` is the template's `.`. |
 | `contentType` | no       | Decides how the output is produced (see below). Parameters such as `; charset=utf-8` are ignored. |
 | `missingKey`  | no       | What happens when the template reads a map key that does not exist: `default`, `zero`, or `error` (see below). |
+| `maxOutputSize` | no     | Maximum output size in bytes. Execution stops with an error at the write that would exceed it. `0` or unset means no limit. |
 
 How `contentType` changes the output:
 
@@ -166,6 +167,18 @@ How `missingKey` handles a missing map key:
 - `error`: `Transform` returns an error naming the missing key.
 
 Use `error` for JSON output. Otherwise a missing value leaves `<no value>` in the output, and the JSON parse then fails with an unclear error.
+
+### Limiting output size
+
+Set `maxOutputSize` when templates or their input are not fully trusted, so a runaway loop cannot build unbounded output:
+
+```yaml
+type: gotmpl
+maxOutputSize: 1048576 # 1 MiB
+template: "{{ range .items }}{{ .name }}\n{{ end }}"
+```
+
+When the output would grow past the limit, execution stops and `Transform` returns an error that matches `errors.Is(err, gotmpl.ErrMaxOutputSizeExceeded)`. The limit is checked as output is written, so a single value that a template function builds in memory, such as the result of sprig's `repeat`, is fully built before it is rejected.
 
 ### Producing JSON
 
@@ -249,6 +262,7 @@ Config errors wrap sentinel errors that you can check with `errors.Is`:
 | `transformtypes.ErrUnsupportedTransformerType` | `type` is not `jmespath` or `gotmpl`. |
 | `transformtypes.ErrTemplateContentRequired` | `template` is empty. |
 | `gotmpl.ErrUnsupportedMissingKeyOption` | `missingKey` is not `default`, `zero`, or `error`. |
+| `gotmpl.ErrInvalidMaxOutputSize` | `maxOutputSize` is negative. |
 | `jmes.ErrFieldMappingTypeRequired` | A JMESPath mapping has no `type`. |
 | `jmes.ErrUnsupportedFieldMappingType` | A JMESPath mapping's `type` is not `field` or `object`. |
 | `jmes.ErrInvalidJMESPath` | A `path` is not a valid JMESPath expression. The error includes the expression. |
@@ -283,6 +297,8 @@ template: "{{ .name }}"
 make test              # run tests with the race detector and coverage
 make lint              # run golangci-lint
 make format            # format the code
+make bench             # run the Transform benchmarks
+make fuzz              # fuzz the JSON and YAML config decoders, 1 minute each (FUZZTIME=5m to change)
 make build-jsonschema  # regenerate jsonschema/gotransform.schema.json (needs network access)
 ```
 

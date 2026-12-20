@@ -40,8 +40,9 @@ type Template interface {
 
 // GoTemplateTransformer implements the template transformer using Go template.
 type GoTemplateTransformer struct {
-	contentType string
-	template    Template
+	contentType   string
+	template      Template
+	maxOutputSize int64
 }
 
 // NewGoTemplateTransformer creates a new GoTemplateTransformer instance.
@@ -54,8 +55,14 @@ func NewGoTemplateTransformer(
 		return nil, fmt.Errorf("invalid content type for template %q: %w", name, err)
 	}
 
+	err = config.validateMaxOutputSize()
+	if err != nil {
+		return nil, fmt.Errorf("invalid maxOutputSize for template %q: %w", name, err)
+	}
+
 	result := &GoTemplateTransformer{
-		contentType: contentType,
+		contentType:   contentType,
+		maxOutputSize: config.MaxOutputSize,
 	}
 
 	// Validate before calling Option, which panics on unknown values.
@@ -136,20 +143,32 @@ func (gtt GoTemplateTransformer) IsZero() bool {
 // Equal checks if this instance equals the target value.
 func (gtt GoTemplateTransformer) Equal(target GoTemplateTransformer) bool {
 	return gtt.contentType == target.contentType &&
-		gtt.template == target.template
+		gtt.template == target.template &&
+		gtt.maxOutputSize == target.maxOutputSize
 }
 
 // Transform processes and injects data into the template to transform data.
 // Execution stops at the next write to the output after ctx is done, and the returned error wraps ctx.Err().
+// It also stops with ErrMaxOutputSizeExceeded at the write that would exceed the configured maxOutputSize.
 func (gtt GoTemplateTransformer) Transform(ctx context.Context, data any) (any, error) {
 	err := ctx.Err()
 	if err != nil {
 		return nil, err
 	}
 
-	var buffer bytes.Buffer
+	// The writer holds the buffer by value: both escape to the heap through Execute, so this
+	// costs one allocation, the same as passing a plain *bytes.Buffer.
+	output := outputWriter{ctx: ctx, maxSize: gtt.maxOutputSize}
 
-	err = gtt.template.Execute(&contextWriter{ctx: ctx, writer: &buffer}, data)
+	var writer io.Writer = &output
+
+	if output.maxSize <= 0 && ctx.Done() == nil {
+		// No limit and a context that can never be cancelled, such as context.Background():
+		// there is nothing to check, so write straight to the buffer.
+		writer = &output.buffer
+	}
+
+	err = gtt.template.Execute(writer, data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute template: %w", err)
 	}
@@ -158,29 +177,35 @@ func (gtt GoTemplateTransformer) Transform(ctx context.Context, data any) (any, 
 	case httpheader.ContentTypeJSON:
 		var result any
 
-		err := json.Unmarshal(buffer.Bytes(), &result)
+		err := json.Unmarshal(output.buffer.Bytes(), &result)
 		if err != nil {
 			return nil, fmt.Errorf("failed to unmarshal JSON result: %w", err)
 		}
 
 		return result, nil
 	default:
-		return buffer.String(), nil
+		return output.buffer.String(), nil
 	}
 }
 
-// contextWriter fails writes once its context is done. Templates write their output piece by piece,
-// so this stops a long-running execution at its next write.
-type contextWriter struct {
-	ctx    context.Context //nolint:containedctx
-	writer io.Writer
+// outputWriter collects the template output in its buffer. It fails writes once its context is done,
+// or once the output would exceed maxSize (if positive). Templates write their output piece by piece,
+// so this stops a long-running or runaway execution at its next write.
+type outputWriter struct {
+	ctx     context.Context //nolint:containedctx
+	buffer  bytes.Buffer
+	maxSize int64
 }
 
-func (cw *contextWriter) Write(p []byte) (int, error) {
-	err := cw.ctx.Err()
+func (ow *outputWriter) Write(p []byte) (int, error) {
+	err := ow.ctx.Err()
 	if err != nil {
 		return 0, err
 	}
 
-	return cw.writer.Write(p)
+	if ow.maxSize > 0 && int64(ow.buffer.Len()+len(p)) > ow.maxSize {
+		return 0, fmt.Errorf("%w: limit is %d bytes", ErrMaxOutputSizeExceeded, ow.maxSize)
+	}
+
+	return ow.buffer.Write(p)
 }

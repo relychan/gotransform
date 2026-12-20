@@ -516,3 +516,105 @@ func TestGoTemplateTransformer_Transform_Context(t *testing.T) {
 		}
 	})
 }
+
+func TestGoTemplateTransformer_MaxOutputSize(t *testing.T) {
+	newTransformer := func(t *testing.T, template string, maxOutputSize int64) *GoTemplateTransformer {
+		t.Helper()
+
+		transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+			Template:      template,
+			MaxOutputSize: maxOutputSize,
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		return transformer
+	}
+
+	t.Run("output at the limit", func(t *testing.T) {
+		result, err := newTransformer(t, `{{ .a }}-{{ .b }}`, 7).
+			Transform(t.Context(), map[string]any{"a": "abc", "b": "def"})
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		if result != "abc-def" {
+			t.Errorf("expected abc-def, got: %v", result)
+		}
+	})
+
+	t.Run("output over the limit", func(t *testing.T) {
+		_, err := newTransformer(t, `{{ .a }}-{{ .b }}`, 6).
+			Transform(t.Context(), map[string]any{"a": "abc", "b": "def"})
+		if !errors.Is(err, ErrMaxOutputSizeExceeded) {
+			t.Fatalf("expected ErrMaxOutputSizeExceeded, got: %v", err)
+		}
+	})
+
+	t.Run("stops a runaway loop", func(t *testing.T) {
+		calls := 0
+		data := cancelDuringExecution{cancel: func() {}, calls: &calls}
+
+		_, err := newTransformer(t, `{{ range $i := until 1000000 }}{{ $.Count }}{{ end }}`, 100).
+			Transform(t.Context(), data)
+		if !errors.Is(err, ErrMaxOutputSizeExceeded) {
+			t.Fatalf("expected ErrMaxOutputSizeExceeded, got: %v", err)
+		}
+
+		// Each Count call writes one byte, so execution stops right after the limit.
+		if calls > 101 {
+			t.Errorf("expected execution to stop at the limit, got %d calls", calls)
+		}
+	})
+
+	t.Run("zero means no limit", func(t *testing.T) {
+		result, err := newTransformer(t, `{{ range $i := until 10000 }}x{{ end }}`, 0).
+			Transform(t.Context(), nil)
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		if len(result.(string)) != 10000 {
+			t.Errorf("expected 10000 bytes, got %d", len(result.(string)))
+		}
+	})
+
+	t.Run("negative is rejected", func(t *testing.T) {
+		config := &GoTemplateTransformerConfig{Template: `{{ .a }}`, MaxOutputSize: -1}
+
+		_, err := NewGoTemplateTransformer("test", config)
+		if !errors.Is(err, ErrInvalidMaxOutputSize) {
+			t.Errorf("expected ErrInvalidMaxOutputSize from the constructor, got: %v", err)
+		}
+
+		if err := config.Validate(); !errors.Is(err, ErrInvalidMaxOutputSize) {
+			t.Errorf("expected ErrInvalidMaxOutputSize from Validate, got: %v", err)
+		}
+	})
+}
+
+func TestGoTemplateTransformer_Transform_WithoutChecks(t *testing.T) {
+	// No limit and a context that can never be cancelled: the output skips the writer checks.
+	for name, contentType := range map[string]string{"text": "", "json": "application/json"} {
+		t.Run(name, func(t *testing.T) {
+			transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+				ContentType: contentType,
+				Template:    `{"a": {{ .a | toJson }}}`,
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			result, err := transformer.Transform(context.Background(), map[string]any{"a": "x"}) //nolint:usetesting
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			expected := map[string]any{"text": `{"a": "x"}`, "json": map[string]any{"a": "x"}}[name]
+			if !reflect.DeepEqual(expected, result) {
+				t.Errorf("expected %#v, got %#v", expected, result)
+			}
+		})
+	}
+}

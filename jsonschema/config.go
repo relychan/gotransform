@@ -15,6 +15,8 @@
 package main
 
 import (
+	"encoding/json"
+
 	orderedmap "github.com/pb33f/ordered-map/v2"
 	"github.com/relychan/gotransform"
 	"github.com/relychan/gotransform/gotmpl"
@@ -52,6 +54,11 @@ func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 	goTemplateProps.Set("template", &jsonschema.Schema{
 		Description: "Template content to be transformed",
 		Type:        typeString,
+	})
+	goTemplateProps.Set("maxOutputSize", &jsonschema.Schema{
+		Description: "Maximum size of the template output in bytes. 0 or unset means no limit",
+		Type:        "integer",
+		Minimum:     json.Number("0"),
 	})
 	goTemplateProps.Set("missingKey", &jsonschema.Schema{
 		Description: "What the template does when it reads a map key that does not exist. Defaults to 'default'",

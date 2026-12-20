@@ -15,6 +15,7 @@
 package gotransform
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 
@@ -27,6 +28,8 @@ import (
 type TemplateTransformerConfig struct {
 	transformtypes.TemplateTransformerConfig `yaml:",inline"`
 }
+
+var jsonNull = []byte("null") //nolint:gochecknoglobals
 
 type rawTemplateTransformerConfig struct {
 	Type transformtypes.TransformTemplateType `json:"type" yaml:"type"`
@@ -75,8 +78,12 @@ func (j TemplateTransformerConfig) MarshalYAML() (any, error) {
 	return j.TemplateTransformerConfig, nil
 }
 
-// UnmarshalJSON implements json.Unmarshaler.
+// UnmarshalJSON implements json.Unmarshaler. Like encoding/json itself, it treats null as a no-op.
 func (j *TemplateTransformerConfig) UnmarshalJSON(b []byte) error {
+	if bytes.Equal(b, jsonNull) {
+		return nil
+	}
+
 	var temp rawTemplateTransformerConfig
 
 	err := json.Unmarshal(b, &temp)

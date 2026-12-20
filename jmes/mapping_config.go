@@ -15,6 +15,7 @@
 package jmes
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -66,6 +67,8 @@ type FieldMappingConfig struct {
 	FieldMappingConfigInterface `yaml:",inline"`
 }
 
+var jsonNull = []byte("null") //nolint:gochecknoglobals
+
 type rawFieldMappingConfig struct {
 	Type FieldMappingType `json:"type" yaml:"type"`
 }
@@ -108,8 +111,12 @@ func (fm FieldMappingConfig) MarshalYAML() (any, error) {
 	return fm.FieldMappingConfigInterface, nil
 }
 
-// UnmarshalJSON implements json.Unmarshaler.
+// UnmarshalJSON implements json.Unmarshaler. Like encoding/json itself, it treats null as a no-op.
 func (fm *FieldMappingConfig) UnmarshalJSON(b []byte) error {
+	if bytes.Equal(b, jsonNull) {
+		return nil
+	}
+
 	var temp rawFieldMappingConfig
 
 	err := json.Unmarshal(b, &temp)
@@ -331,10 +338,17 @@ func (fm FieldMappingObjectConfig) Evaluate(getEnvFunc goenvconf.GetEnvFunc) (Fi
 }
 
 func (fm FieldMappingObjectConfig) toMap() map[string]any {
-	return map[string]any{
-		keyType:      fm.Type(),
-		"properties": fm.Properties,
+	result := map[string]any{
+		keyType: fm.Type(),
 	}
+
+	// Omit nil properties: YAML would encode them as {}, which decodes to a valid empty object
+	// while nil properties are invalid.
+	if fm.Properties != nil {
+		result["properties"] = fm.Properties
+	}
+
+	return result
 }
 
 // FieldMappingEntryStringConfig is the entry config to lookup string values with the specified JMES path.

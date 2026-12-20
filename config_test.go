@@ -189,7 +189,7 @@ func TestTemplateTransformerConfig_MarshalRoundTrip(t *testing.T) {
 		},
 		{
 			Name: "gotmpl_missing_key",
-			JSON: `{"type":"gotmpl","template":"{{ .a }}","missingKey":"error"}`,
+			JSON: `{"type":"gotmpl","template":"{{ .a }}","missingKey":"error","maxOutputSize":1024}`,
 		},
 		{
 			Name: "jmespath_field",

@@ -22,6 +22,7 @@ import (
 
 	"github.com/hasura/goenvconf"
 	"github.com/pb33f/go-yaml"
+	"github.com/relychan/gotransform/transformtypes"
 )
 
 func TestFieldMappingEntryConfig_Type(t *testing.T) {
@@ -643,6 +644,63 @@ func TestFieldMappingConfig_Equal_Configs(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			if got := tc.X.Equal(tc.Y); got != tc.Expected {
 				t.Errorf("expected %t, got %t", tc.Expected, got)
+			}
+		})
+	}
+}
+
+func TestFieldMappingConfig_UnmarshalJSON_Null(t *testing.T) {
+	var config JMESTransformerConfig
+
+	err := json.Unmarshal([]byte(`{"type":"jmespath","template":null}`), &config)
+	if err != nil {
+		t.Fatalf("expected null to decode like a missing template, got: %v", err)
+	}
+
+	if !config.Template.IsZero() {
+		t.Errorf("expected an empty template, got: %#v", config.Template)
+	}
+
+	if !errors.Is(config.Validate(), transformtypes.ErrTemplateContentRequired) {
+		t.Errorf("expected the empty template to fail validation, got: %v", config.Validate())
+	}
+}
+
+func TestFieldMappingObjectConfig_NilPropertiesRoundTrip(t *testing.T) {
+	config := NewFieldMappingConfig(&FieldMappingObjectConfig{})
+
+	for name, roundTrip := range map[string]func() (FieldMappingConfig, error){
+		"json": func() (FieldMappingConfig, error) {
+			var decoded FieldMappingConfig
+
+			data, err := json.Marshal(config)
+			if err == nil {
+				err = json.Unmarshal(data, &decoded)
+			}
+
+			return decoded, err
+		},
+		"yaml": func() (FieldMappingConfig, error) {
+			var decoded FieldMappingConfig
+
+			data, err := yaml.Marshal(config)
+			if err == nil {
+				err = yaml.Unmarshal(data, &decoded)
+			}
+
+			return decoded, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			decoded, err := roundTrip()
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			// Nil properties are invalid; they must not turn into a valid empty object.
+			_, err = decoded.Evaluate(goenvconf.GetOSEnv)
+			if !errors.Is(err, ErrFieldMappingObjectRequired) {
+				t.Errorf("expected ErrFieldMappingObjectRequired after the round trip, got: %v", err)
 			}
 		})
 	}

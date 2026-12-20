@@ -30,3 +30,6 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Go fuzzing: failing inputs saved by go test -fuzz
+testdata/fuzz/

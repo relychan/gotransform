@@ -132,6 +132,11 @@
               "type": "string",
               "description": "Template content to be transformed"
             },
+            "maxOutputSize": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Maximum size of the template output in bytes. 0 or unset means no limit"
+            },
             "missingKey": {
               "type": "string",
               "enum": [
