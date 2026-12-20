@@ -21,6 +21,7 @@ import (
 	"fmt"
 	htmltemplate "html/template"
 	"io"
+	"mime"
 	"strings"
 	"text/template"
 
@@ -47,15 +48,16 @@ func NewGoTemplateTransformer(
 	name string,
 	config *GoTemplateTransformerConfig,
 ) (*GoTemplateTransformer, error) {
-	contentType, _, _ := strings.Cut(config.ContentType, ",")
-
-	result := &GoTemplateTransformer{
-		contentType: strings.TrimSpace(contentType),
+	contentType, err := parseMediaType(config.ContentType)
+	if err != nil {
+		return nil, fmt.Errorf("invalid content type for template %q: %w", name, err)
 	}
 
-	var err error
+	result := &GoTemplateTransformer{
+		contentType: contentType,
+	}
 
-	if config.ContentType == contentTypeHTML {
+	if contentType == contentTypeHTML {
 		result.template, err = htmltemplate.New(name).Funcs(sprig.FuncMap()).Parse(config.Template)
 	} else {
 		result.template, err = template.New(name).Funcs(sprig.FuncMap()).Parse(config.Template)
@@ -66,6 +68,25 @@ func NewGoTemplateTransformer(
 	}
 
 	return result, nil
+}
+
+// parseMediaType returns the lower-cased media type without parameters,
+// e.g. "Application/JSON; charset=utf-8" becomes "application/json".
+// Only the first entry of a comma-separated list is used.
+func parseMediaType(raw string) (string, error) {
+	first, _, _ := strings.Cut(raw, ",")
+
+	first = strings.TrimSpace(first)
+	if first == "" {
+		return "", nil
+	}
+
+	mediaType, _, err := mime.ParseMediaType(first)
+	if err != nil {
+		return "", err
+	}
+
+	return mediaType, nil
 }
 
 // Type returns the transform template type of this instance.

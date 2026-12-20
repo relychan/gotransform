@@ -15,6 +15,7 @@
 package gotmpl
 
 import (
+	"reflect"
 	"testing"
 )
 
@@ -295,4 +296,52 @@ func TestGoTemplateTransformer_Equal(t *testing.T) {
 			t.Error("expected transformers to be different")
 		}
 	})
+}
+
+func TestGoTemplateTransformer_ContentTypeParams(t *testing.T) {
+	testCases := []struct {
+		ContentType string
+		Expected    any
+	}{
+		{ContentType: "", Expected: `{"a": "<b>"}`},
+		{ContentType: "text/plain", Expected: `{"a": "<b>"}`},
+		{ContentType: "application/json", Expected: map[string]any{"a": "<b>"}},
+		{ContentType: "application/json; charset=utf-8", Expected: map[string]any{"a": "<b>"}},
+		{ContentType: "Application/JSON", Expected: map[string]any{"a": "<b>"}},
+		{ContentType: "application/json, text/plain", Expected: map[string]any{"a": "<b>"}},
+		{ContentType: "text/html", Expected: `{"a": "&lt;b&gt;"}`},
+		{ContentType: "text/html; charset=utf-8", Expected: `{"a": "&lt;b&gt;"}`},
+		{ContentType: " TEXT/HTML ", Expected: `{"a": "&lt;b&gt;"}`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.ContentType, func(t *testing.T) {
+			transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+				ContentType: tc.ContentType,
+				Template:    `{"a": "{{ .v }}"}`,
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			result, err := transformer.Transform(map[string]any{"v": "<b>"})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			if !reflect.DeepEqual(tc.Expected, result) {
+				t.Errorf("expected %#v, got %#v", tc.Expected, result)
+			}
+		})
+	}
+}
+
+func TestNewGoTemplateTransformer_InvalidContentType(t *testing.T) {
+	_, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+		ContentType: "application/json; =bad",
+		Template:    `{}`,
+	})
+	if err == nil {
+		t.Fatal("expected error for malformed content type, got nil")
+	}
 }

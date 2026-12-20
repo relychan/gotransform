@@ -16,12 +16,14 @@ package gotransform
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"testing"
 
 	"github.com/hasura/goenvconf"
 	"github.com/pb33f/go-yaml"
+	"github.com/relychan/gotransform/transformtypes"
 )
 
 func TestTransformerJSON(t *testing.T) {
@@ -149,5 +151,12 @@ func TestTransformerYAML(t *testing.T) {
 				t.Fatalf("not equal, expected: %v, got: %v", tc.Expected, result)
 			}
 		})
+	}
+}
+
+func TestNewTransformerFromConfig_ZeroConfig(t *testing.T) {
+	_, err := NewTransformerFromConfig("test", TemplateTransformerConfig{}, goenvconf.GetOSEnv)
+	if !errors.Is(err, transformtypes.ErrTransformerConfigRequired) {
+		t.Fatalf("expected ErrTransformerConfigRequired, got: %v", err)
 	}
 }

@@ -66,6 +66,26 @@ func (j TemplateTransformerConfig) Equal(target TemplateTransformerConfig) bool 
 	}
 }
 
+// Validate checks if the config is valid.
+// It shadows the promoted method so a zero config returns an error instead of panicking.
+func (j TemplateTransformerConfig) Validate() error {
+	if j.TemplateTransformerConfig == nil {
+		return transformtypes.ErrTransformerConfigRequired
+	}
+
+	return j.TemplateTransformerConfig.Validate()
+}
+
+// MarshalJSON implements json.Marshaler.
+func (j TemplateTransformerConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(j.TemplateTransformerConfig)
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (j TemplateTransformerConfig) MarshalYAML() (any, error) {
+	return j.TemplateTransformerConfig, nil
+}
+
 // UnmarshalJSON implements json.Unmarshaler.
 func (j *TemplateTransformerConfig) UnmarshalJSON(b []byte) error {
 	var temp rawTemplateTransformerConfig

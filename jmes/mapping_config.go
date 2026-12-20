@@ -81,6 +81,16 @@ func (fm FieldMappingConfig) Equal(target FieldMappingConfig) bool {
 	}
 }
 
+// MarshalJSON implements json.Marshaler.
+func (fm FieldMappingConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.FieldMappingConfigInterface)
+}
+
+// MarshalYAML implements yaml.Marshaler.
+func (fm FieldMappingConfig) MarshalYAML() (any, error) {
+	return fm.FieldMappingConfigInterface, nil
+}
+
 // UnmarshalJSON implements json.Unmarshaler.
 func (fm *FieldMappingConfig) UnmarshalJSON(b []byte) error {
 	var temp rawFieldMappingConfig
@@ -169,6 +179,16 @@ func (fm FieldMappingEntryConfig) Equal(target FieldMappingEntryConfig) bool {
 		goutils.DeepEqual(fm.Default, target.Default, false)
 }
 
+// MarshalJSON implements the json.Marshaler interface.
+func (fm FieldMappingEntryConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.toMap())
+}
+
+// MarshalYAML implements the yaml.Marshaler interface.
+func (fm FieldMappingEntryConfig) MarshalYAML() (any, error) {
+	return fm.toMap(), nil
+}
+
 // EvaluateEnv converts the config to the field mapping instance with environment variables.
 func (fm FieldMappingEntryConfig) EvaluateEnv() (FieldMapping, error) {
 	entry, err := fm.EvaluateEntryEnv()
@@ -225,6 +245,22 @@ func (fm FieldMappingEntryConfig) EvaluateEntryEnv() (FieldMappingEntry, error) 
 	return fm.EvaluateEntry(goenvconf.GetOSEnv)
 }
 
+func (fm FieldMappingEntryConfig) toMap() map[string]any {
+	result := map[string]any{
+		keyType: fm.Type(),
+	}
+
+	if fm.Path != nil {
+		result["path"] = *fm.Path
+	}
+
+	if fm.Default != nil {
+		result["default"] = fm.Default
+	}
+
+	return result
+}
+
 // FieldMappingObjectConfig represents configurations for the object field mapping.
 type FieldMappingObjectConfig struct {
 	// Properties of the field mapping object.
@@ -246,6 +282,16 @@ func (fm FieldMappingObjectConfig) IsZero() bool {
 // Equal checks if this instance equals the target value.
 func (fm FieldMappingObjectConfig) Equal(target FieldMappingObjectConfig) bool {
 	return goutils.EqualMap(fm.Properties, target.Properties, true)
+}
+
+// MarshalJSON implements the json.Marshaler interface.
+func (fm FieldMappingObjectConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.toMap())
+}
+
+// MarshalYAML implements the yaml.Marshaler interface.
+func (fm FieldMappingObjectConfig) MarshalYAML() (any, error) {
+	return fm.toMap(), nil
 }
 
 // EvaluateEnv converts the config to the field mapping instance with environment variables.
@@ -279,6 +325,13 @@ func (fm FieldMappingObjectConfig) Evaluate(getEnvFunc goenvconf.GetEnvFunc) (Fi
 	return NewFieldMapping(result), nil
 }
 
+func (fm FieldMappingObjectConfig) toMap() map[string]any {
+	return map[string]any{
+		keyType:      fm.Type(),
+		"properties": fm.Properties,
+	}
+}
+
 // FieldMappingEntryStringConfig is the entry config to lookup string values with the specified JMES path.
 type FieldMappingEntryStringConfig struct {
 	// Path is a JMESPath expression to find a value in the input data.
@@ -303,6 +356,16 @@ func (fm FieldMappingEntryStringConfig) IsZero() bool {
 func (fm FieldMappingEntryStringConfig) Equal(target FieldMappingEntryStringConfig) bool {
 	return goutils.EqualComparablePtr(fm.Path, target.Path) &&
 		goutils.EqualPtr(fm.Default, target.Default)
+}
+
+// MarshalJSON implements the json.Marshaler interface.
+func (fm FieldMappingEntryStringConfig) MarshalJSON() ([]byte, error) {
+	return json.Marshal(fm.toMap())
+}
+
+// MarshalYAML implements the yaml.Marshaler interface.
+func (fm FieldMappingEntryStringConfig) MarshalYAML() (any, error) {
+	return fm.toMap(), nil
 }
 
 // EvaluateEnv converts the config to the field mapping instance with environment variables.
@@ -351,4 +414,20 @@ func (fm FieldMappingEntryStringConfig) EvaluateString(
 	}
 
 	return result, nil
+}
+
+func (fm FieldMappingEntryStringConfig) toMap() map[string]any {
+	result := map[string]any{
+		keyType: fm.Type(),
+	}
+
+	if fm.Path != nil {
+		result["path"] = *fm.Path
+	}
+
+	if fm.Default != nil {
+		result["default"] = fm.Default
+	}
+
+	return result
 }

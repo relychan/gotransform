@@ -417,3 +417,46 @@ properties:
 		}
 	})
 }
+
+func TestFieldMappingConfig_Marshal(t *testing.T) {
+	t.Run("nil inner encodes as null", func(t *testing.T) {
+		data, err := json.Marshal(FieldMappingConfig{})
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		if string(data) != "null" {
+			t.Errorf("expected null, got: %s", data)
+		}
+	})
+
+	t.Run("string entry includes type", func(t *testing.T) {
+		path := "name"
+		config := NewFieldMappingConfig(&FieldMappingEntryStringConfig{Path: &path})
+
+		data, err := json.Marshal(config)
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		expected := `{"path":"name","type":"field"}`
+		if string(data) != expected {
+			t.Errorf("expected %s, got: %s", expected, data)
+		}
+
+		yamlData, err := yaml.Marshal(config)
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+
+		var decoded FieldMappingConfig
+		if err := yaml.Unmarshal(yamlData, &decoded); err != nil {
+			t.Fatalf("failed to decode YAML %s: %v", yamlData, err)
+		}
+
+		entry, ok := decoded.Interface().(*FieldMappingEntryConfig)
+		if !ok || entry.Path == nil || *entry.Path != path {
+			t.Errorf("unexpected decoded value: %#v", decoded.Interface())
+		}
+	})
+}
