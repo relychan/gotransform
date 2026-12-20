@@ -22,8 +22,14 @@ import (
 	"github.com/relychan/gotransform/transformtypes"
 )
 
-// ErrUnsupportedMissingKeyOption occurs when the missingKey option is not supported.
-var ErrUnsupportedMissingKeyOption = errors.New("unsupported missingKey option")
+var (
+	// ErrUnsupportedMissingKeyOption occurs when the missingKey option is not supported.
+	ErrUnsupportedMissingKeyOption = errors.New("unsupported missingKey option")
+	// ErrInvalidMaxOutputSize occurs when the maxOutputSize option is negative.
+	ErrInvalidMaxOutputSize = errors.New("maxOutputSize must not be negative")
+	// ErrMaxOutputSizeExceeded occurs when a template writes more output than maxOutputSize allows.
+	ErrMaxOutputSizeExceeded = errors.New("template output exceeds maxOutputSize")
+)
 
 // MissingKeyOption controls what a template does when it reads a map key that does not exist.
 // It maps to the missingkey option of text/template.
@@ -57,6 +63,9 @@ type GoTemplateTransformerConfig struct {
 	Template    string `json:"template" yaml:"template"`
 	// MissingKey controls what the template does when it reads a map key that does not exist.
 	MissingKey MissingKeyOption `json:"missingKey,omitempty" yaml:"missingKey,omitempty"`
+	// MaxOutputSize is the maximum size of the template output in bytes. Execution stops with
+	// ErrMaxOutputSizeExceeded at the write that would exceed it. Zero means no limit.
+	MaxOutputSize int64 `json:"maxOutputSize,omitempty" yaml:"maxOutputSize,omitempty"`
 }
 
 var _ transformtypes.TemplateTransformerConfig = (*GoTemplateTransformerConfig)(nil)
@@ -68,20 +77,26 @@ func (GoTemplateTransformerConfig) Type() transformtypes.TransformTemplateType {
 
 // IsZero checks if the config is empty.
 func (gt GoTemplateTransformerConfig) IsZero() bool {
-	return gt.ContentType == "" && gt.Template == "" && gt.MissingKey == ""
+	return gt.ContentType == "" && gt.Template == "" && gt.MissingKey == "" && gt.MaxOutputSize == 0
 }
 
 // Equal checks if this instance equals the target value.
 func (gt GoTemplateTransformerConfig) Equal(target GoTemplateTransformerConfig) bool {
 	return gt.ContentType == target.ContentType &&
 		gt.Template == target.Template &&
-		gt.MissingKey == target.MissingKey
+		gt.MissingKey == target.MissingKey &&
+		gt.MaxOutputSize == target.MaxOutputSize
 }
 
 // Validate checks if the config is valid.
 func (gt GoTemplateTransformerConfig) Validate() error {
 	if gt.Template == "" {
 		return transformtypes.ErrTemplateContentRequired
+	}
+
+	err := gt.validateMaxOutputSize()
+	if err != nil {
+		return err
 	}
 
 	return gt.MissingKey.Validate()
@@ -111,5 +126,17 @@ func (gt GoTemplateTransformerConfig) toMap() map[string]any {
 		result["missingKey"] = gt.MissingKey
 	}
 
+	if gt.MaxOutputSize != 0 {
+		result["maxOutputSize"] = gt.MaxOutputSize
+	}
+
 	return result
+}
+
+func (gt GoTemplateTransformerConfig) validateMaxOutputSize() error {
+	if gt.MaxOutputSize < 0 {
+		return fmt.Errorf("%w: %d", ErrInvalidMaxOutputSize, gt.MaxOutputSize)
+	}
+
+	return nil
 }
