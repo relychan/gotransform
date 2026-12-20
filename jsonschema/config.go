@@ -22,13 +22,15 @@ import (
 	"github.com/relychan/jsonschema"
 )
 
+const typeString = "string"
+
 type TemplateTransformerConfig gotransform.TemplateTransformerConfig
 
 // JSONSchema is used to generate a custom jsonschema.
 func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 	jmesPathProps := orderedmap.New[string, *jsonschema.Schema]()
 	jmesPathProps.Set("type", &jsonschema.Schema{
-		Type:        "string",
+		Type:        typeString,
 		Description: "Template type to be used for transforming response",
 		Enum:        []any{transformtypes.TransformTemplateJMESPath},
 	})
@@ -39,21 +41,21 @@ func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 
 	goTemplateProps := orderedmap.New[string, *jsonschema.Schema]()
 	goTemplateProps.Set("type", &jsonschema.Schema{
-		Type:        "string",
+		Type:        typeString,
 		Description: "Template type to be used for transforming response",
 		Enum:        []any{transformtypes.TransformTemplateGo},
 	})
 	goTemplateProps.Set("contentType", &jsonschema.Schema{
 		Description: "The expected content type to be transformed",
-		Type:        "string",
+		Type:        typeString,
 	})
 	goTemplateProps.Set("template", &jsonschema.Schema{
 		Description: "Template content to be transformed",
-		Type:        "string",
+		Type:        typeString,
 	})
 	goTemplateProps.Set("missingKey", &jsonschema.Schema{
 		Description: "What the template does when it reads a map key that does not exist. Defaults to 'default'",
-		Type:        "string",
+		Type:        typeString,
 		Enum:        []any{gotmpl.MissingKeyDefault, gotmpl.MissingKeyZero, gotmpl.MissingKeyError},
 	})
 
