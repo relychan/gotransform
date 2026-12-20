@@ -7,7 +7,7 @@ require (
 	github.com/hasura/goenvconf v0.8.0
 	github.com/jmespath-community/go-jmespath v1.1.2-0.20250228093220-ef5fae83c6c0
 	github.com/pb33f/go-yaml v0.2.0
-	github.com/relychan/goutils v0.1.0
+	github.com/relychan/goutils v0.1.1
 )
 
 require (

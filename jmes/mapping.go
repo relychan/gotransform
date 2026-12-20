@@ -90,8 +90,6 @@ func (fm FieldMappingEntry) IsZero() bool {
 // Evaluate validates and transforms data with the specified JMES path.
 func (fm FieldMappingEntry) Evaluate(data any) (any, error) {
 	if fm.Path != nil {
-		var err error
-
 		result, err := fm.Path.Search(data)
 		if err != nil {
 			return nil, fmt.Errorf("failed to evaluate mapping entry: %w", err)
@@ -102,7 +100,8 @@ func (fm FieldMappingEntry) Evaluate(data any) (any, error) {
 		}
 	}
 
-	return fm.Default, nil
+	// Copy so that callers mutating the result cannot change the default of later evaluations.
+	return goutils.Clone(fm.Default), nil
 }
 
 // FieldMappingObject is the entry to lookup object values with the specified JMES path.
@@ -133,7 +132,7 @@ func (fm FieldMappingObject) Evaluate(data any) (any, error) {
 
 	for key, field := range fm.Properties {
 		if field.FieldMappingInterface == nil {
-			return nil, nil
+			return nil, fmt.Errorf("%s: %w", key, ErrFieldMappingEntryRequired)
 		}
 
 		value, err := field.Evaluate(data)
@@ -186,7 +185,10 @@ func (fm FieldMappingEntryString) EvaluateString(data any) (*string, error) {
 	}
 
 	if fm.Default != nil {
-		return fm.Default, nil
+		// Return a new pointer so that callers cannot overwrite the default.
+		value := *fm.Default
+
+		return &value, nil
 	}
 
 	return nil, nil
