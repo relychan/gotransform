@@ -17,11 +17,8 @@ package gotransform
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hasura/goenvconf"
-	"github.com/relychan/gotransform/gotmpl"
-	"github.com/relychan/gotransform/jmes"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/goutils"
 )
@@ -47,21 +44,10 @@ func NewTransformerFromConfig(
 		return nil, err
 	}
 
-	switch conf := config.Interface().(type) {
-	case *jmes.JMESTransformerConfig:
-		fieldMapping, err := conf.Template.Evaluate(getEnvFunc)
-		if err != nil {
-			return nil, err
-		}
-
-		return jmes.NewJMESTemplateTransformer(fieldMapping), nil
-	case *gotmpl.GoTemplateTransformerConfig:
-		return gotmpl.NewGoTemplateTransformer(name, conf)
-	default:
-		return nil, fmt.Errorf(
-			"%w: %s",
-			transformtypes.ErrUnsupportedTransformerType,
-			config.Type(),
-		)
+	entry, err := lookupTransformerType(config.Type())
+	if err != nil {
+		return nil, err
 	}
+
+	return entry.newTransformer(name, config.Interface(), getEnvFunc)
 }

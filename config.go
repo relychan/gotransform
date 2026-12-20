@@ -16,11 +16,9 @@ package gotransform
 
 import (
 	"encoding/json"
-	"fmt"
+	"reflect"
 
 	"github.com/pb33f/go-yaml"
-	"github.com/relychan/gotransform/gotmpl"
-	"github.com/relychan/gotransform/jmes"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/goutils"
 )
@@ -54,14 +52,7 @@ func (j TemplateTransformerConfig) Equal(target TemplateTransformerConfig) bool 
 		return false
 	}
 
-	switch c := j.TemplateTransformerConfig.(type) {
-	case *gotmpl.GoTemplateTransformerConfig:
-		return goutils.DeepEqual(c, target.TemplateTransformerConfig, true)
-	case *jmes.JMESTransformerConfig:
-		return goutils.DeepEqual(c, target.TemplateTransformerConfig, true)
-	default:
-		return false
-	}
+	return reflect.DeepEqual(j.TemplateTransformerConfig, target.TemplateTransformerConfig)
 }
 
 // Validate checks if the config is valid.
@@ -93,18 +84,12 @@ func (j *TemplateTransformerConfig) UnmarshalJSON(b []byte) error {
 		return err
 	}
 
-	var config transformtypes.TemplateTransformerConfig
-
-	switch temp.Type {
-	case "":
-		return transformtypes.ErrTransformerTypeRequired
-	case transformtypes.TransformTemplateGo:
-		config = new(gotmpl.GoTemplateTransformerConfig)
-	case transformtypes.TransformTemplateJMESPath:
-		config = new(jmes.JMESTransformerConfig)
-	default:
-		return fmt.Errorf("%w: %s", transformtypes.ErrUnsupportedTransformerType, temp.Type)
+	entry, err := lookupTransformerType(temp.Type)
+	if err != nil {
+		return err
 	}
+
+	config := entry.newConfig()
 
 	err = json.Unmarshal(b, config)
 	if err != nil {
@@ -123,20 +108,16 @@ func (j *TemplateTransformerConfig) UnmarshalYAML(value *yaml.Node) error {
 		return err
 	}
 
-	if rawConfigType == nil || *rawConfigType == "" {
+	if rawConfigType == nil {
 		return transformtypes.ErrTransformerTypeRequired
 	}
 
-	var config transformtypes.TemplateTransformerConfig
-
-	switch transformtypes.TransformTemplateType(*rawConfigType) {
-	case transformtypes.TransformTemplateGo:
-		config = new(gotmpl.GoTemplateTransformerConfig)
-	case transformtypes.TransformTemplateJMESPath:
-		config = new(jmes.JMESTransformerConfig)
-	default:
-		return fmt.Errorf("%w: %s", transformtypes.ErrUnsupportedTransformerType, *rawConfigType)
+	entry, err := lookupTransformerType(transformtypes.TransformTemplateType(*rawConfigType))
+	if err != nil {
+		return err
 	}
+
+	config := entry.newConfig()
 
 	err = value.Load(config)
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 
 	"github.com/hasura/goenvconf"
@@ -25,6 +26,33 @@ import (
 	"github.com/pb33f/go-yaml"
 	"github.com/relychan/goutils"
 )
+
+// fieldMappingConfigTypes is the read-only registry of the field mapping config types that can be decoded.
+// Supporting a new field mapping type only takes a new entry here.
+var fieldMappingConfigTypes = map[FieldMappingType]func() FieldMappingConfigInterface{ //nolint:gochecknoglobals
+	FieldMappingTypeField: func() FieldMappingConfigInterface {
+		return new(FieldMappingEntryConfig)
+	},
+	FieldMappingTypeObject: func() FieldMappingConfigInterface {
+		return new(FieldMappingObjectConfig)
+	},
+}
+
+// newFieldMappingConfigOfType returns an empty config of the given field mapping type, to decode into.
+func newFieldMappingConfigOfType(
+	mappingType FieldMappingType,
+) (FieldMappingConfigInterface, error) {
+	if mappingType == "" {
+		return nil, ErrFieldMappingTypeRequired
+	}
+
+	newConfig, ok := fieldMappingConfigTypes[mappingType]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFieldMappingType, mappingType)
+	}
+
+	return newConfig(), nil
+}
 
 // FieldMappingConfigInterface abstracts the interface of a field mapping config.
 type FieldMappingConfigInterface interface {
@@ -67,20 +95,7 @@ func (fm FieldMappingConfig) Equal(target FieldMappingConfig) bool {
 		return false
 	}
 
-	if fm.Type() != target.Type() {
-		return false
-	}
-
-	switch fmi := fm.FieldMappingConfigInterface.(type) {
-	case *FieldMappingEntryConfig:
-		return goutils.DeepEqual(fmi, target.FieldMappingConfigInterface, true)
-	case *FieldMappingEntryStringConfig:
-		return goutils.DeepEqual(fmi, target.FieldMappingConfigInterface, true)
-	case *FieldMappingObjectConfig:
-		return goutils.DeepEqual(fmi, target.FieldMappingConfigInterface, true)
-	default:
-		return false
-	}
+	return reflect.DeepEqual(fm.FieldMappingConfigInterface, target.FieldMappingConfigInterface)
 }
 
 // MarshalJSON implements json.Marshaler.
@@ -102,17 +117,9 @@ func (fm *FieldMappingConfig) UnmarshalJSON(b []byte) error {
 		return err
 	}
 
-	var config FieldMappingConfigInterface
-
-	switch temp.Type {
-	case "":
-		return ErrFieldMappingTypeRequired
-	case FieldMappingTypeObject:
-		config = new(FieldMappingObjectConfig)
-	case FieldMappingTypeField:
-		config = new(FieldMappingEntryConfig)
-	default:
-		return fmt.Errorf("%w: %s", ErrUnsupportedFieldMappingType, temp.Type)
+	config, err := newFieldMappingConfigOfType(temp.Type)
+	if err != nil {
+		return err
 	}
 
 	err = json.Unmarshal(b, config)
@@ -132,19 +139,13 @@ func (fm *FieldMappingConfig) UnmarshalYAML(value *yaml.Node) error {
 		return err
 	}
 
-	if rawConfigType == nil || *rawConfigType == "" {
+	if rawConfigType == nil {
 		return ErrFieldMappingTypeRequired
 	}
 
-	var config FieldMappingConfigInterface
-
-	switch FieldMappingType(*rawConfigType) {
-	case FieldMappingTypeObject:
-		config = new(FieldMappingObjectConfig)
-	case FieldMappingTypeField:
-		config = new(FieldMappingEntryConfig)
-	default:
-		return fmt.Errorf("%w: %s", ErrUnsupportedFieldMappingType, *rawConfigType)
+	config, err := newFieldMappingConfigOfType(FieldMappingType(*rawConfigType))
+	if err != nil {
+		return err
 	}
 
 	err = value.Load(config)

@@ -601,3 +601,49 @@ func TestFieldMappingEntryStringConfig_Equal(t *testing.T) {
 		t.Error("expected configs with different defaults to differ")
 	}
 }
+
+func TestFieldMappingConfigTypes_ConfigTypeMatchesKey(t *testing.T) {
+	for key, newConfig := range fieldMappingConfigTypes {
+		if got := newConfig().Type(); got != key {
+			t.Errorf("registry entry %q creates a config of type %q", key, got)
+		}
+	}
+}
+
+func TestFieldMappingConfig_Equal_Configs(t *testing.T) {
+	path := "a"
+	otherPath := "b"
+	samePath := "a"
+
+	entry := NewFieldMappingConfig(&FieldMappingEntryConfig{Path: &path})
+	stringEntry := NewFieldMappingConfig(&FieldMappingEntryStringConfig{Path: &path})
+
+	testCases := []struct {
+		Name     string
+		X, Y     FieldMappingConfig
+		Expected bool
+	}{
+		{Name: "same entry", X: entry, Y: NewFieldMappingConfig(&FieldMappingEntryConfig{Path: &samePath}), Expected: true},
+		{Name: "different entry path", X: entry, Y: NewFieldMappingConfig(&FieldMappingEntryConfig{Path: &otherPath})},
+		{Name: "same string entry", X: stringEntry, Y: NewFieldMappingConfig(&FieldMappingEntryStringConfig{Path: &samePath}), Expected: true},
+		{Name: "entry and string entry", X: entry, Y: stringEntry},
+		{Name: "same object", X: NewFieldMappingConfig(&FieldMappingObjectConfig{
+			Properties: map[string]FieldMappingConfig{"x": entry},
+		}), Y: NewFieldMappingConfig(&FieldMappingObjectConfig{
+			Properties: map[string]FieldMappingConfig{"x": NewFieldMappingConfig(&FieldMappingEntryConfig{Path: &samePath})},
+		}), Expected: true},
+		{Name: "different object", X: NewFieldMappingConfig(&FieldMappingObjectConfig{
+			Properties: map[string]FieldMappingConfig{"x": entry},
+		}), Y: NewFieldMappingConfig(&FieldMappingObjectConfig{
+			Properties: map[string]FieldMappingConfig{"y": entry},
+		})},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			if got := tc.X.Equal(tc.Y); got != tc.Expected {
+				t.Errorf("expected %t, got %t", tc.Expected, got)
+			}
+		})
+	}
+}
