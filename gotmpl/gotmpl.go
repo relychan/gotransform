@@ -57,10 +57,12 @@ func NewGoTemplateTransformer(
 		contentType: contentType,
 	}
 
+	funcMap := templateFuncMap()
+
 	if contentType == contentTypeHTML {
-		result.template, err = htmltemplate.New(name).Funcs(sprig.FuncMap()).Parse(config.Template)
+		result.template, err = htmltemplate.New(name).Funcs(funcMap).Parse(config.Template)
 	} else {
-		result.template, err = template.New(name).Funcs(sprig.FuncMap()).Parse(config.Template)
+		result.template, err = template.New(name).Funcs(funcMap).Parse(config.Template)
 	}
 
 	if err != nil {
@@ -68,6 +70,19 @@ func NewGoTemplateTransformer(
 	}
 
 	return result, nil
+}
+
+// templateFuncMap returns the sprig functions without the ones that reach outside the template input:
+// env and expandenv read process environment variables (secrets), and getHostByName performs DNS lookups,
+// which can leak data through query names. Templates should only see the data passed to Transform.
+func templateFuncMap() map[string]any {
+	funcMap := sprig.GenericFuncMap()
+
+	for _, name := range []string{"env", "expandenv", "getHostByName"} {
+		delete(funcMap, name)
+	}
+
+	return funcMap
 }
 
 // parseMediaType returns the lower-cased media type without parameters,

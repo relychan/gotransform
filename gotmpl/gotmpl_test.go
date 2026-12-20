@@ -16,6 +16,7 @@ package gotmpl
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -343,5 +344,52 @@ func TestNewGoTemplateTransformer_InvalidContentType(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error for malformed content type, got nil")
+	}
+}
+
+func TestNewGoTemplateTransformer_BlocksExternalAccessFunctions(t *testing.T) {
+	t.Setenv("GOTRANSFORM_TEST_SECRET", "s3cr3t")
+
+	templates := []string{
+		`{{ env "GOTRANSFORM_TEST_SECRET" }}`,
+		`{{ expandenv "$GOTRANSFORM_TEST_SECRET" }}`,
+		`{{ getHostByName "example.com" }}`,
+	}
+
+	for _, contentType := range []string{"text/plain", "text/html"} {
+		for _, tmpl := range templates {
+			t.Run(contentType+" "+tmpl, func(t *testing.T) {
+				_, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+					ContentType: contentType,
+					Template:    tmpl,
+				})
+				if err == nil || !strings.Contains(err.Error(), "not defined") {
+					t.Fatalf("expected function not defined error, got: %v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestNewGoTemplateTransformer_KeepsOtherSprigFunctions(t *testing.T) {
+	for _, contentType := range []string{"text/plain", "text/html"} {
+		t.Run(contentType, func(t *testing.T) {
+			transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+				ContentType: contentType,
+				Template:    `{{ .name | upper }} {{ now | date "2006" | len }} {{ uuidv4 | len }}`,
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			result, err := transformer.Transform(map[string]any{"name": "anna"})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			if result != "ANNA 4 36" {
+				t.Errorf("expected 'ANNA 4 36', got: %v", result)
+			}
+		})
 	}
 }
