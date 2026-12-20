@@ -23,6 +23,7 @@ Decode a config, create a transformer, and call `Transform` with your data:
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -69,7 +70,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	result, err := transformer.Transform(input)
+	result, err := transformer.Transform(context.Background(), input)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -81,6 +82,13 @@ func main() {
 ```
 
 `NewTransformerFromConfig` validates the config, compiles it, and resolves environment variables (see [Defaults from environment variables](#defaults-from-environment-variables)). The `name` argument names the Go template in error messages.
+
+### Cancellation
+
+`Transform` takes a `context.Context`. If the context is already done, `Transform` returns `ctx.Err()` without doing any work. Pass a request's context to stop transforming data for a client that has gone away:
+
+- Go templates also stop during execution: the next write to the output after the context is done fails, and the returned error wraps `ctx.Err()`, so `errors.Is(err, context.Canceled)` works.
+- JMESPath evaluation cannot be interrupted once it starts, so the context is only checked before it.
 
 ## JMESPath templates
 
@@ -133,7 +141,7 @@ getEnv := func(name string) (string, error) {
 transformer, err := gotransform.NewTransformerFromConfig("region", config, getEnv)
 ```
 
-With this config, `Transform(map[string]any{})` returns `"eu-west-1"`, and `Transform(map[string]any{"region": "ap-southeast-1"})` returns `"ap-southeast-1"`.
+With this config, `Transform(ctx, map[string]any{})` returns `"eu-west-1"`, and `Transform(ctx, map[string]any{"region": "ap-southeast-1"})` returns `"ap-southeast-1"`.
 
 ## Go templates
 
@@ -224,7 +232,7 @@ if err != nil {
 	return err
 }
 
-result, err := transformer.Transform(map[string]any{"name": "<script>"})
+result, err := transformer.Transform(ctx, map[string]any{"name": "<script>"})
 // result: "<p>Hello, &lt;script&gt;</p>"
 ```
 

@@ -16,6 +16,7 @@
 package gotransform
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/hasura/goenvconf"
@@ -31,7 +32,8 @@ type TemplateTransformer interface {
 	// Type returns the transform template type of this instance.
 	Type() transformtypes.TransformTemplateType
 	// Transform processes and injects data into the template to transform data.
-	Transform(data any) (any, error)
+	// It returns ctx.Err() if ctx is done before or, where the transformer supports it, during the transformation.
+	Transform(ctx context.Context, data any) (any, error)
 }
 
 // NewTransformerFromConfig creates a template transformer from configuration.

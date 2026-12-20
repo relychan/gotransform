@@ -15,6 +15,7 @@
 package gotmpl
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
@@ -108,7 +109,7 @@ func TestGoTemplateTransformer_Transform(t *testing.T) {
 		}
 
 		data := map[string]any{"name": "John"}
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -136,7 +137,7 @@ func TestGoTemplateTransformer_Transform(t *testing.T) {
 		}
 
 		data := map[string]any{"name": "World"}
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -159,7 +160,7 @@ func TestGoTemplateTransformer_Transform(t *testing.T) {
 		}
 
 		data := map[string]any{"title": "Welcome"}
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -182,7 +183,7 @@ func TestGoTemplateTransformer_Transform(t *testing.T) {
 		}
 
 		data := map[string]any{"name": "hello"}
-		result, err := transformer.Transform(data)
+		result, err := transformer.Transform(t.Context(), data)
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
 		}
@@ -205,7 +206,7 @@ func TestGoTemplateTransformer_Transform(t *testing.T) {
 		}
 
 		data := map[string]any{}
-		_, err = transformer.Transform(data)
+		_, err = transformer.Transform(t.Context(), data)
 		if err == nil {
 			t.Fatal("expected error for invalid JSON, got nil")
 		}
@@ -223,7 +224,7 @@ func TestGoTemplateTransformer_Transform(t *testing.T) {
 		}
 
 		data := map[string]any{}
-		_, err = transformer.Transform(data)
+		_, err = transformer.Transform(t.Context(), data)
 		if err == nil {
 			t.Fatal("expected error for template execution failure, got nil")
 		}
@@ -326,7 +327,7 @@ func TestGoTemplateTransformer_ContentTypeParams(t *testing.T) {
 				t.Fatalf("expected no error, got: %v", err)
 			}
 
-			result, err := transformer.Transform(map[string]any{"v": "<b>"})
+			result, err := transformer.Transform(t.Context(), map[string]any{"v": "<b>"})
 			if err != nil {
 				t.Fatalf("expected no error, got: %v", err)
 			}
@@ -383,7 +384,7 @@ func TestNewGoTemplateTransformer_KeepsOtherSprigFunctions(t *testing.T) {
 				t.Fatalf("expected no error, got: %v", err)
 			}
 
-			result, err := transformer.Transform(map[string]any{"name": "anna"})
+			result, err := transformer.Transform(t.Context(), map[string]any{"name": "anna"})
 			if err != nil {
 				t.Fatalf("expected no error, got: %v", err)
 			}
@@ -422,7 +423,7 @@ func TestGoTemplateTransformer_MissingKey(t *testing.T) {
 				t.Fatalf("expected no error, got: %v", err)
 			}
 
-			result, err := transformer.Transform(map[string]any{"a": 1})
+			result, err := transformer.Transform(t.Context(), map[string]any{"a": 1})
 			if tc.ExpectedError != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.ExpectedError) {
 					t.Fatalf("expected error containing %q, got: %v", tc.ExpectedError, err)
@@ -453,4 +454,65 @@ func TestGoTemplateTransformer_InvalidMissingKey(t *testing.T) {
 	if err := config.Validate(); !errors.Is(err, ErrUnsupportedMissingKeyOption) {
 		t.Fatalf("expected ErrUnsupportedMissingKeyOption from Validate, got: %v", err)
 	}
+}
+
+// cancelDuringExecution cancels the context when the template calls its Cancel method,
+// to test cancellation in the middle of an execution without timing.
+type cancelDuringExecution struct {
+	cancel context.CancelFunc
+	calls  *int
+}
+
+func (c cancelDuringExecution) Cancel() string {
+	c.cancel()
+
+	return ""
+}
+
+func (c cancelDuringExecution) Count() string {
+	*c.calls++
+
+	return "x"
+}
+
+func TestGoTemplateTransformer_Transform_Context(t *testing.T) {
+	transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+		Template: `before{{ .Cancel }}{{ range $i := until 1000 }}{{ $.Count }}{{ end }}`,
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	t.Run("cancelled before execution", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		calls := 0
+
+		_, err := transformer.Transform(ctx, cancelDuringExecution{cancel: cancel, calls: &calls})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled, got: %v", err)
+		}
+
+		if calls != 0 {
+			t.Errorf("expected the template not to run, got %d calls", calls)
+		}
+	})
+
+	t.Run("cancelled during execution", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		calls := 0
+
+		_, err := transformer.Transform(ctx, cancelDuringExecution{cancel: cancel, calls: &calls})
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected context.Canceled, got: %v", err)
+		}
+
+		// Execution stops at the first write after Cancel, so at most one Count call can happen.
+		if calls > 1 {
+			t.Errorf("expected execution to stop after cancellation, got %d calls", calls)
+		}
+	})
 }

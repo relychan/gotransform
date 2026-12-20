@@ -81,7 +81,7 @@ func TestTransformerJSON(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			result, err := transformer.Transform(tc.Input)
+			result, err := transformer.Transform(t.Context(), tc.Input)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +142,7 @@ func TestTransformerYAML(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			result, err := transformer.Transform(tc.Input)
+			result, err := transformer.Transform(t.Context(), tc.Input)
 			if err != nil {
 				t.Fatal(err)
 			}

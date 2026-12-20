@@ -17,6 +17,7 @@ package gotmpl
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	htmltemplate "html/template"
@@ -139,10 +140,16 @@ func (gtt GoTemplateTransformer) Equal(target GoTemplateTransformer) bool {
 }
 
 // Transform processes and injects data into the template to transform data.
-func (gtt GoTemplateTransformer) Transform(data any) (any, error) {
+// Execution stops at the next write to the output after ctx is done, and the returned error wraps ctx.Err().
+func (gtt GoTemplateTransformer) Transform(ctx context.Context, data any) (any, error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, err
+	}
+
 	var buffer bytes.Buffer
 
-	err := gtt.template.Execute(&buffer, data)
+	err = gtt.template.Execute(&contextWriter{ctx: ctx, writer: &buffer}, data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute template: %w", err)
 	}
@@ -160,4 +167,20 @@ func (gtt GoTemplateTransformer) Transform(data any) (any, error) {
 	default:
 		return buffer.String(), nil
 	}
+}
+
+// contextWriter fails writes once its context is done. Templates write their output piece by piece,
+// so this stops a long-running execution at its next write.
+type contextWriter struct {
+	ctx    context.Context //nolint:containedctx
+	writer io.Writer
+}
+
+func (cw *contextWriter) Write(p []byte) (int, error) {
+	err := cw.ctx.Err()
+	if err != nil {
+		return 0, err
+	}
+
+	return cw.writer.Write(p)
 }
