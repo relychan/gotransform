@@ -30,6 +30,8 @@ const (
 )
 
 var (
+	// ErrTransformerTypeRequired occurs when the transformer config has no type.
+	ErrTransformerTypeRequired = errors.New("transformer config type is required")
 	// ErrUnsupportedTransformerType occurs when the transformer type is not supported.
 	ErrUnsupportedTransformerType = errors.New("unsupported transformer type")
 	// ErrTemplateContentRequired occurs when the template content is empty.

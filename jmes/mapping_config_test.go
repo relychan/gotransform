@@ -16,6 +16,7 @@ package jmes
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/hasura/goenvconf"
@@ -459,4 +460,25 @@ func TestFieldMappingConfig_Marshal(t *testing.T) {
 			t.Errorf("unexpected decoded value: %#v", decoded.Interface())
 		}
 	})
+}
+
+func TestFieldMappingConfig_MissingType(t *testing.T) {
+	for _, tc := range []struct{ Name, JSON, YAML string }{
+		{Name: "absent", JSON: `{"path":"x"}`, YAML: "path: x\n"},
+		{Name: "empty", JSON: `{"type":"","path":"x"}`, YAML: "type: ''\npath: x\n"},
+	} {
+		t.Run(tc.Name, func(t *testing.T) {
+			var config FieldMappingConfig
+
+			err := json.Unmarshal([]byte(tc.JSON), &config)
+			if !errors.Is(err, ErrFieldMappingTypeRequired) {
+				t.Errorf("JSON: expected ErrFieldMappingTypeRequired, got: %v", err)
+			}
+
+			err = yaml.Unmarshal([]byte(tc.YAML), &config)
+			if !errors.Is(err, ErrFieldMappingTypeRequired) {
+				t.Errorf("YAML: expected ErrFieldMappingTypeRequired, got: %v", err)
+			}
+		})
+	}
 }

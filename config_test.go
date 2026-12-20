@@ -188,6 +188,10 @@ func TestTemplateTransformerConfig_MarshalRoundTrip(t *testing.T) {
 			JSON: `{"type":"gotmpl","contentType":"application/json","template":"{\"a\": {{ .a }}}"}`,
 		},
 		{
+			Name: "gotmpl_missing_key",
+			JSON: `{"type":"gotmpl","template":"{{ .a }}","missingKey":"error"}`,
+		},
+		{
 			Name: "jmespath_field",
 			JSON: `{"type":"jmespath","template":{"type":"field","path":"name","default":{"value":"x"}}}`,
 		},
@@ -245,5 +249,26 @@ func TestTemplateTransformerConfig_Validate_Zero(t *testing.T) {
 	err := TemplateTransformerConfig{}.Validate()
 	if !errors.Is(err, transformtypes.ErrTransformerConfigRequired) {
 		t.Fatalf("expected ErrTransformerConfigRequired, got: %v", err)
+	}
+}
+
+func TestTemplateTransformerConfig_MissingType(t *testing.T) {
+	for _, tc := range []struct{ Name, JSON, YAML string }{
+		{Name: "absent", JSON: `{"template":"x"}`, YAML: "template: x\n"},
+		{Name: "empty", JSON: `{"type":"","template":"x"}`, YAML: "type: ''\ntemplate: x\n"},
+	} {
+		t.Run(tc.Name, func(t *testing.T) {
+			var config TemplateTransformerConfig
+
+			err := json.Unmarshal([]byte(tc.JSON), &config)
+			if !errors.Is(err, transformtypes.ErrTransformerTypeRequired) {
+				t.Errorf("JSON: expected ErrTransformerTypeRequired, got: %v", err)
+			}
+
+			err = yaml.Unmarshal([]byte(tc.YAML), &config)
+			if !errors.Is(err, transformtypes.ErrTransformerTypeRequired) {
+				t.Errorf("YAML: expected ErrTransformerTypeRequired, got: %v", err)
+			}
+		})
 	}
 }

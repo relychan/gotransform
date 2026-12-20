@@ -15,6 +15,7 @@
 package gotmpl
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -391,5 +392,65 @@ func TestNewGoTemplateTransformer_KeepsOtherSprigFunctions(t *testing.T) {
 				t.Errorf("expected 'ANNA 4 36', got: %v", result)
 			}
 		})
+	}
+}
+
+func TestGoTemplateTransformer_MissingKey(t *testing.T) {
+	testCases := []struct {
+		ContentType   string
+		MissingKey    MissingKeyOption
+		Expected      any
+		ExpectedError string
+	}{
+		{ContentType: "text/plain", Expected: "[<no value>]"},
+		{ContentType: "text/plain", MissingKey: MissingKeyDefault, Expected: "[<no value>]"},
+		{ContentType: "text/plain", MissingKey: MissingKeyZero, Expected: "[<no value>]"},
+		{ContentType: "text/plain", MissingKey: MissingKeyError, ExpectedError: `map has no entry for key "missing"`},
+		{ContentType: "text/html", Expected: "[]"},
+		{ContentType: "text/html", MissingKey: MissingKeyError, ExpectedError: `map has no entry for key "missing"`},
+		{ContentType: "application/json", MissingKey: MissingKeyError, ExpectedError: `map has no entry for key "missing"`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.ContentType+"/"+string(tc.MissingKey), func(t *testing.T) {
+			transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
+				ContentType: tc.ContentType,
+				Template:    `[{{ .missing }}]`,
+				MissingKey:  tc.MissingKey,
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			result, err := transformer.Transform(map[string]any{"a": 1})
+			if tc.ExpectedError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.ExpectedError) {
+					t.Fatalf("expected error containing %q, got: %v", tc.ExpectedError, err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			if result != tc.Expected {
+				t.Errorf("expected %q, got %q", tc.Expected, result)
+			}
+		})
+	}
+}
+
+func TestGoTemplateTransformer_InvalidMissingKey(t *testing.T) {
+	config := &GoTemplateTransformerConfig{Template: `{{ .a }}`, MissingKey: "invalid"}
+
+	_, err := NewGoTemplateTransformer("test", config)
+	if !errors.Is(err, ErrUnsupportedMissingKeyOption) {
+		t.Fatalf("expected ErrUnsupportedMissingKeyOption from constructor, got: %v", err)
+	}
+
+	if err := config.Validate(); !errors.Is(err, ErrUnsupportedMissingKeyOption) {
+		t.Fatalf("expected ErrUnsupportedMissingKeyOption from Validate, got: %v", err)
 	}
 }

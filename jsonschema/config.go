@@ -17,6 +17,7 @@ package main
 import (
 	orderedmap "github.com/pb33f/ordered-map/v2"
 	"github.com/relychan/gotransform"
+	"github.com/relychan/gotransform/gotmpl"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/jsonschema"
 )
@@ -49,6 +50,11 @@ func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 	goTemplateProps.Set("template", &jsonschema.Schema{
 		Description: "Template content to be transformed",
 		Type:        "string",
+	})
+	goTemplateProps.Set("missingKey", &jsonschema.Schema{
+		Description: "What the template does when it reads a map key that does not exist. Defaults to 'default'",
+		Type:        "string",
+		Enum:        []any{gotmpl.MissingKeyDefault, gotmpl.MissingKeyZero, gotmpl.MissingKeyError},
 	})
 
 	return &jsonschema.Schema{

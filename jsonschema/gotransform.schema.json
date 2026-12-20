@@ -132,6 +132,15 @@
             "template": {
               "type": "string",
               "description": "Template content to be transformed"
+            },
+            "missingKey": {
+              "type": "string",
+              "enum": [
+                "default",
+                "zero",
+                "error"
+              ],
+              "description": "What the template does when it reads a map key that does not exist. Defaults to 'default'"
             }
           },
           "type": "object",

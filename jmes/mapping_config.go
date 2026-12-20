@@ -103,6 +103,8 @@ func (fm *FieldMappingConfig) UnmarshalJSON(b []byte) error {
 	var config FieldMappingConfigInterface
 
 	switch temp.Type {
+	case "":
+		return ErrFieldMappingTypeRequired
 	case FieldMappingTypeObject:
 		config = new(FieldMappingObjectConfig)
 	case FieldMappingTypeField:
@@ -128,7 +130,7 @@ func (fm *FieldMappingConfig) UnmarshalYAML(value *yaml.Node) error {
 		return err
 	}
 
-	if rawConfigType == nil {
+	if rawConfigType == nil || *rawConfigType == "" {
 		return ErrFieldMappingTypeRequired
 	}
 

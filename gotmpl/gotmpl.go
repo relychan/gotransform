@@ -57,12 +57,30 @@ func NewGoTemplateTransformer(
 		contentType: contentType,
 	}
 
+	// Validate before calling Option, which panics on unknown values.
+	err = config.MissingKey.Validate()
+	if err != nil {
+		return nil, fmt.Errorf("invalid missingKey option for template %q: %w", name, err)
+	}
+
+	var options []string
+
+	if config.MissingKey != "" {
+		options = append(options, "missingkey="+string(config.MissingKey))
+	}
+
 	funcMap := templateFuncMap()
 
 	if contentType == contentTypeHTML {
-		result.template, err = htmltemplate.New(name).Funcs(funcMap).Parse(config.Template)
+		result.template, err = htmltemplate.New(name).
+			Funcs(funcMap).
+			Option(options...).
+			Parse(config.Template)
 	} else {
-		result.template, err = template.New(name).Funcs(funcMap).Parse(config.Template)
+		result.template, err = template.New(name).
+			Funcs(funcMap).
+			Option(options...).
+			Parse(config.Template)
 	}
 
 	if err != nil {

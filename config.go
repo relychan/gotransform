@@ -16,7 +16,6 @@ package gotransform
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/pb33f/go-yaml"
@@ -25,8 +24,6 @@ import (
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/goutils"
 )
-
-var errConfigTypeRequired = errors.New("transformer config type is required")
 
 // TemplateTransformerConfig represents configurations for transforming data.
 type TemplateTransformerConfig struct {
@@ -98,6 +95,8 @@ func (j *TemplateTransformerConfig) UnmarshalJSON(b []byte) error {
 	var config transformtypes.TemplateTransformerConfig
 
 	switch temp.Type {
+	case "":
+		return transformtypes.ErrTransformerTypeRequired
 	case transformtypes.TransformTemplateGo:
 		config = new(gotmpl.GoTemplateTransformerConfig)
 	case transformtypes.TransformTemplateJMESPath:
@@ -123,8 +122,8 @@ func (j *TemplateTransformerConfig) UnmarshalYAML(value *yaml.Node) error {
 		return err
 	}
 
-	if rawConfigType == nil {
-		return errConfigTypeRequired
+	if rawConfigType == nil || *rawConfigType == "" {
+		return transformtypes.ErrTransformerTypeRequired
 	}
 
 	var config transformtypes.TemplateTransformerConfig
