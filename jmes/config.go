@@ -23,7 +23,7 @@ import (
 // keyType is the discriminator key of serialized configs.
 const keyType = "type"
 
-// JMESTransformerConfig represents configurations for the Go template transformer.
+// JMESTransformerConfig represents configurations for the JMESPath transformer.
 type JMESTransformerConfig struct {
 	Template FieldMappingConfig `json:"template" yaml:"template"`
 }

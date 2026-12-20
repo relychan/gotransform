@@ -17,6 +17,7 @@ package jmes
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/hasura/goenvconf"
@@ -480,5 +481,123 @@ func TestFieldMappingConfig_MissingType(t *testing.T) {
 				t.Errorf("YAML: expected ErrFieldMappingTypeRequired, got: %v", err)
 			}
 		})
+	}
+}
+
+func TestCompileJMESPath_InvalidExpression(t *testing.T) {
+	path := "authors[*.name"
+
+	_, err := FieldMappingEntryConfig{Path: &path}.EvaluateEntry(goenvconf.GetOSEnv)
+	if !errors.Is(err, ErrInvalidJMESPath) || !strings.Contains(err.Error(), `"authors[*.name"`) {
+		t.Errorf("entry: expected ErrInvalidJMESPath naming the expression, got: %v", err)
+	}
+
+	_, err = FieldMappingEntryStringConfig{Path: &path}.EvaluateString(goenvconf.GetOSEnv)
+	if !errors.Is(err, ErrInvalidJMESPath) || !strings.Contains(err.Error(), `"authors[*.name"`) {
+		t.Errorf("string entry: expected ErrInvalidJMESPath naming the expression, got: %v", err)
+	}
+
+	var config FieldMappingConfig
+
+	err = json.Unmarshal([]byte(`{
+		"type": "object",
+		"properties": {
+			"author": {
+				"type": "object",
+				"properties": {
+					"names": { "type": "field", "path": "authors[*.name" }
+				}
+			}
+		}
+	}`), &config)
+	if err != nil {
+		t.Fatalf("failed to decode config: %v", err)
+	}
+
+	_, err = config.Evaluate(goenvconf.GetOSEnv)
+	if !errors.Is(err, ErrInvalidJMESPath) || !strings.HasPrefix(err.Error(), `author: names: invalid JMESPath expression "authors[*.name"`) {
+		t.Errorf("object: expected the error to name the property path and expression, got: %v", err)
+	}
+}
+
+func TestFieldMappingObjectConfig_Evaluate_ErrorOrderIsStable(t *testing.T) {
+	invalid := "["
+	properties := map[string]FieldMappingConfig{}
+
+	for _, key := range []string{"e", "c", "a", "d", "b"} {
+		properties[key] = NewFieldMappingConfig(&FieldMappingEntryConfig{Path: &invalid})
+	}
+
+	config := FieldMappingObjectConfig{Properties: properties}
+
+	// Map iteration order is random, so repeat to catch an unsorted loop.
+	for range 50 {
+		_, err := config.Evaluate(goenvconf.GetOSEnv)
+		if err == nil || !strings.HasPrefix(err.Error(), "a: ") {
+			t.Fatalf("expected the error of property 'a', got: %v", err)
+		}
+	}
+}
+
+func TestFieldMappingEntryStringConfig_Evaluate(t *testing.T) {
+	t.Setenv("GOTRANSFORM_TEST_DEFAULT_NAME", "from-env")
+
+	path := "name"
+	defaultValue := goenvconf.NewEnvString("GOTRANSFORM_TEST_DEFAULT_NAME", "fallback")
+	config := FieldMappingEntryStringConfig{Path: &path, Default: &defaultValue}
+
+	for name, evaluate := range map[string]func() (FieldMapping, error){
+		"Evaluate":    func() (FieldMapping, error) { return config.Evaluate(goenvconf.GetOSEnv) },
+		"EvaluateEnv": config.EvaluateEnv,
+	} {
+		t.Run(name, func(t *testing.T) {
+			mapping, err := evaluate()
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			found, err := mapping.Evaluate(map[string]any{"name": "alice"})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			if value, ok := found.(*string); !ok || *value != "alice" {
+				t.Errorf("expected alice, got: %#v", found)
+			}
+
+			missing, err := mapping.Evaluate(map[string]any{})
+			if err != nil {
+				t.Fatalf("expected no error, got: %v", err)
+			}
+
+			if value, ok := missing.(*string); !ok || *value != "from-env" {
+				t.Errorf("expected the default from the environment, got: %#v", missing)
+			}
+
+			_, err = mapping.Evaluate(map[string]any{"name": 1})
+			if !errors.Is(err, ErrFieldMappingEntryMalformed) {
+				t.Errorf("expected ErrFieldMappingEntryMalformed for a non-string value, got: %v", err)
+			}
+		})
+	}
+}
+
+func TestFieldMappingEntryStringConfig_Equal(t *testing.T) {
+	path := "name"
+	otherPath := "other"
+	defaultValue := goenvconf.NewEnvStringValue("x")
+
+	base := FieldMappingEntryStringConfig{Path: &path, Default: &defaultValue}
+
+	if !base.Equal(FieldMappingEntryStringConfig{Path: &path, Default: &defaultValue}) {
+		t.Error("expected equal configs to be equal")
+	}
+
+	if base.Equal(FieldMappingEntryStringConfig{Path: &otherPath, Default: &defaultValue}) {
+		t.Error("expected configs with different paths to differ")
+	}
+
+	if base.Equal(FieldMappingEntryStringConfig{Path: &path}) {
+		t.Error("expected configs with different defaults to differ")
 	}
 }

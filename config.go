@@ -34,6 +34,7 @@ type rawTemplateTransformerConfig struct {
 	Type transformtypes.TransformTemplateType `json:"type" yaml:"type"`
 }
 
+// Interface returns the inner config, e.g. *gotmpl.GoTemplateTransformerConfig or *jmes.JMESTransformerConfig.
 func (j TemplateTransformerConfig) Interface() transformtypes.TemplateTransformerConfig {
 	return j.TemplateTransformerConfig
 }

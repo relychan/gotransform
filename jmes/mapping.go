@@ -27,16 +27,26 @@ import (
 type FieldMappingType string
 
 const (
-	FieldMappingTypeField  FieldMappingType = "field"
+	// FieldMappingTypeField maps a single value, looked up with a JMESPath expression or taken from a default.
+	FieldMappingTypeField FieldMappingType = "field"
+	// FieldMappingTypeObject maps an object whose properties are field mappings themselves.
 	FieldMappingTypeObject FieldMappingType = "object"
 )
 
 var (
-	ErrFieldMappingTypeRequired    = errors.New("field mapping type is required")
+	// ErrFieldMappingTypeRequired occurs when a field mapping config has no type.
+	ErrFieldMappingTypeRequired = errors.New("field mapping type is required")
+	// ErrUnsupportedFieldMappingType occurs when the type of a field mapping config is not supported.
 	ErrUnsupportedFieldMappingType = errors.New("unsupported field mapping type")
-	ErrFieldMappingEntryMalformed  = errors.New("field mapping entry is malformed")
-	ErrFieldMappingEntryRequired   = errors.New("field mapping entry must not be empty")
-	ErrFieldMappingObjectRequired  = errors.New("field mapping object must not be null")
+	// ErrFieldMappingEntryMalformed occurs when the value found for a string field mapping is not a string.
+	ErrFieldMappingEntryMalformed = errors.New("field mapping entry is malformed")
+	// ErrFieldMappingEntryRequired occurs when a field mapping has neither a path nor a default value,
+	// or when a property of an object mapping is empty.
+	ErrFieldMappingEntryRequired = errors.New("field mapping entry must not be empty")
+	// ErrFieldMappingObjectRequired occurs when an object mapping config has no properties.
+	ErrFieldMappingObjectRequired = errors.New("field mapping object must not be null")
+	// ErrInvalidJMESPath occurs when the path of a field mapping is not a valid JMESPath expression.
+	ErrInvalidJMESPath = errors.New("invalid JMESPath expression")
 )
 
 // FieldMappingInterface abstracts a field mapping interface.

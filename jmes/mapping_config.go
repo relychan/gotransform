@@ -17,6 +17,8 @@ package jmes
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/hasura/goenvconf"
 	"github.com/jmespath-community/go-jmespath"
@@ -221,14 +223,12 @@ func (fm FieldMappingEntryConfig) EvaluateEntry(
 
 	result := FieldMappingEntry{}
 
-	if fm.Path != nil && *fm.Path != "" {
-		jPath, err := jmespath.Compile(*fm.Path)
-		if err != nil {
-			return FieldMappingEntry{}, err
-		}
-
-		result.Path = jPath
+	jPath, err := compileJMESPath(fm.Path)
+	if err != nil {
+		return FieldMappingEntry{}, err
 	}
+
+	result.Path = jPath
 
 	if fm.Default != nil {
 		value, err := fm.Default.GetCustom(getEnvFunc)
@@ -311,7 +311,9 @@ func (fm FieldMappingObjectConfig) Evaluate(getEnvFunc goenvconf.GetEnvFunc) (Fi
 		Properties: make(map[string]FieldMapping),
 	}
 
-	for key, fieldConfig := range fm.Properties {
+	// Sorted, so that the first invalid property reported is the same on every run.
+	for _, key := range slices.Sorted(maps.Keys(fm.Properties)) {
+		fieldConfig := fm.Properties[key]
 		if fieldConfig.FieldMappingConfigInterface == nil {
 			return FieldMapping{}, fmt.Errorf("%s: %w", key, ErrFieldMappingEntryRequired)
 		}
@@ -397,14 +399,12 @@ func (fm FieldMappingEntryStringConfig) EvaluateString(
 
 	result := FieldMappingEntryString{}
 
-	if fm.Path != nil && *fm.Path != "" {
-		jPath, err := jmespath.Compile(*fm.Path)
-		if err != nil {
-			return FieldMappingEntryString{}, err
-		}
-
-		result.Path = jPath
+	jPath, err := compileJMESPath(fm.Path)
+	if err != nil {
+		return FieldMappingEntryString{}, err
 	}
+
+	result.Path = jPath
 
 	if fm.Default != nil {
 		value, err := fm.Default.GetCustom(getEnvFunc)
@@ -432,4 +432,18 @@ func (fm FieldMappingEntryStringConfig) toMap() map[string]any {
 	}
 
 	return result
+}
+
+// compileJMESPath compiles the path of a field mapping config. An empty path returns nil.
+func compileJMESPath(path *string) (jmespath.JMESPath, error) {
+	if path == nil || *path == "" {
+		return nil, nil
+	}
+
+	result, err := jmespath.Compile(*path)
+	if err != nil {
+		return nil, fmt.Errorf("%w %q: %w", ErrInvalidJMESPath, *path, err)
+	}
+
+	return result, nil
 }

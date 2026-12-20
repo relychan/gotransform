@@ -243,6 +243,7 @@ Config errors wrap sentinel errors that you can check with `errors.Is`:
 | `gotmpl.ErrUnsupportedMissingKeyOption` | `missingKey` is not `default`, `zero`, or `error`. |
 | `jmes.ErrFieldMappingTypeRequired` | A JMESPath mapping has no `type`. |
 | `jmes.ErrUnsupportedFieldMappingType` | A JMESPath mapping's `type` is not `field` or `object`. |
+| `jmes.ErrInvalidJMESPath` | A `path` is not a valid JMESPath expression. The error includes the expression. |
 | `jmes.ErrFieldMappingEntryRequired` | A `field` has neither `path` nor `default`. |
 | `jmes.ErrFieldMappingObjectRequired` | An `object` has no `properties`. |
 

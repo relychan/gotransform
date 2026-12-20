@@ -15,6 +15,7 @@
 package jmes
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/hasura/goenvconf"
@@ -162,4 +163,28 @@ func TestEvaluateObjectFieldMappingStringEntries(t *testing.T) {
 			t.Fatal("expected error for empty entry, got nil")
 		}
 	})
+}
+
+func TestEvaluateObjectFieldMappingEntries_ErrorOrderIsStable(t *testing.T) {
+	invalid := "["
+	entries := map[string]FieldMappingEntryConfig{}
+	stringEntries := map[string]FieldMappingEntryStringConfig{}
+
+	for _, key := range []string{"e", "c", "a", "d", "b"} {
+		entries[key] = FieldMappingEntryConfig{Path: &invalid}
+		stringEntries[key] = FieldMappingEntryStringConfig{Path: &invalid}
+	}
+
+	// Map iteration order is random, so repeat to catch an unsorted loop.
+	for range 50 {
+		_, err := EvaluateObjectFieldMappingEntries(entries, goenvconf.GetOSEnv)
+		if err == nil || !strings.HasPrefix(err.Error(), "a: ") {
+			t.Fatalf("entries: expected the error of key 'a', got: %v", err)
+		}
+
+		_, err = EvaluateObjectFieldMappingStringEntries(stringEntries, goenvconf.GetOSEnv)
+		if err == nil || !strings.HasPrefix(err.Error(), "a: ") {
+			t.Fatalf("string entries: expected the error of key 'a', got: %v", err)
+		}
+	}
 }

@@ -16,6 +16,8 @@ package jmes
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/hasura/goenvconf"
 )
@@ -31,8 +33,8 @@ func EvaluateObjectFieldMappingEntries(
 		return props, nil
 	}
 
-	for key, envField := range input {
-		field, err := envField.EvaluateEntry(getEnvFunc)
+	for _, key := range slices.Sorted(maps.Keys(input)) {
+		field, err := input[key].EvaluateEntry(getEnvFunc)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
 		}
@@ -54,8 +56,8 @@ func EvaluateObjectFieldMappingStringEntries(
 		return props, nil
 	}
 
-	for key, envField := range input {
-		field, err := envField.EvaluateString(getEnvFunc)
+	for _, key := range slices.Sorted(maps.Keys(input)) {
+		field, err := input[key].EvaluateString(getEnvFunc)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
 		}
