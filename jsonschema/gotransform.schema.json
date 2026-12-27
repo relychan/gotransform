@@ -137,6 +137,10 @@
               "minimum": 0,
               "description": "Maximum size of the template output in bytes. 0 or unset means no limit"
             },
+            "allowUnsafeFunctions": {
+              "type": "boolean",
+              "description": "Enable the env, expandenv and getHostByName template functions. They can expose secrets, so only enable this for trusted configs"
+            },
             "missingKey": {
               "type": "string",
               "enum": [

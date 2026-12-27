@@ -38,7 +38,6 @@ func NewTransformerFromConfig(
 	name string,
 	config TemplateTransformerConfig,
 	getEnvFunc goenvconf.GetEnvFunc,
-	opts ...Option,
 ) (TemplateTransformer, error) {
 	err := config.Validate()
 	if err != nil {
@@ -50,11 +49,5 @@ func NewTransformerFromConfig(
 		return nil, err
 	}
 
-	var options transformerOptions
-
-	for _, opt := range opts {
-		opt(&options)
-	}
-
-	return entry.newTransformer(name, config.Interface(), getEnvFunc, options)
+	return entry.newTransformer(name, config.Interface(), getEnvFunc)
 }

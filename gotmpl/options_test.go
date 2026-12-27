@@ -38,7 +38,7 @@ func testGetEnv(name string) (string, error) {
 	}
 }
 
-func TestWithUnsafeFunctions(t *testing.T) {
+func TestAllowUnsafeFunctions(t *testing.T) {
 	testCases := []struct {
 		Name        string
 		ContentType string
@@ -66,7 +66,9 @@ func TestWithUnsafeFunctions(t *testing.T) {
 			transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
 				ContentType: tc.ContentType,
 				Template:    tc.Template,
-			}, WithUnsafeFunctions(testGetEnv))
+
+				AllowUnsafeFunctions: true,
+			}, WithGetEnvFunc(testGetEnv))
 			if err != nil {
 				t.Fatalf("expected no error, got: %v", err)
 			}
@@ -83,10 +85,11 @@ func TestWithUnsafeFunctions(t *testing.T) {
 	}
 }
 
-func TestWithUnsafeFunctions_NilGetterReadsOSEnvOnEveryTransform(t *testing.T) {
+func TestAllowUnsafeFunctions_NilGetterReadsOSEnvOnEveryTransform(t *testing.T) {
 	transformer, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
-		Template: `{{ env "GOTRANSFORM_TEST_VALUE" }}`,
-	}, WithUnsafeFunctions(nil))
+		Template:             `{{ env "GOTRANSFORM_TEST_VALUE" }}`,
+		AllowUnsafeFunctions: true,
+	}, WithGetEnvFunc(nil))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
@@ -105,12 +108,25 @@ func TestWithUnsafeFunctions_NilGetterReadsOSEnvOnEveryTransform(t *testing.T) {
 	}
 }
 
-func TestWithUnsafeFunctions_DefinesGetHostByName(t *testing.T) {
+func TestAllowUnsafeFunctions_DefinesGetHostByName(t *testing.T) {
 	// Only parse the template, so the test makes no DNS lookup.
 	_, err := NewGoTemplateTransformer("test", &GoTemplateTransformerConfig{
-		Template: `{{ getHostByName "example.com" }}`,
-	}, WithUnsafeFunctions(testGetEnv))
+		Template:             `{{ getHostByName "example.com" }}`,
+		AllowUnsafeFunctions: true,
+	}, WithGetEnvFunc(testGetEnv))
 	if err != nil {
 		t.Fatalf("expected no error, got: %v", err)
+	}
+}
+
+func TestGoTemplateTransformerConfig_AllowUnsafeFunctions(t *testing.T) {
+	config := GoTemplateTransformerConfig{Template: "x", AllowUnsafeFunctions: true}
+
+	if (GoTemplateTransformerConfig{AllowUnsafeFunctions: true}).IsZero() {
+		t.Error("expected config with allowUnsafeFunctions not to be zero")
+	}
+
+	if config.Equal(GoTemplateTransformerConfig{Template: "x"}) {
+		t.Error("expected configs with different allowUnsafeFunctions not to be equal")
 	}
 }

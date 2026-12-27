@@ -25,25 +25,19 @@ import (
 type Option func(*transformerOptions)
 
 type transformerOptions struct {
-	unsafeFunctions bool
-	getEnvFunc      goenvconf.GetEnvFunc
+	getEnvFunc goenvconf.GetEnvFunc
 }
 
-// WithUnsafeFunctions enables the template functions that reach outside the template input:
-// env, expandenv and getHostByName. They can expose secrets and leak data through DNS lookups,
-// so only use this option with trusted templates.
+// WithGetEnvFunc sets the function that the env and expandenv template functions read variables with.
+// It defaults to the process environment, and is only used if the config sets AllowUnsafeFunctions.
 //
-// env and expandenv read variables with getEnvFunc on every Transform call, so it must be safe for
-// concurrent use. A nil getEnvFunc reads the process environment. Unset variables are empty strings,
-// and any other error of getEnvFunc stops the execution.
-func WithUnsafeFunctions(getEnvFunc goenvconf.GetEnvFunc) Option {
-	if getEnvFunc == nil {
-		getEnvFunc = goenvconf.GetOSEnv
-	}
-
+// Variables are read on every Transform call, so getEnvFunc must be safe for concurrent use.
+// Unset variables are empty strings, and any other error of getEnvFunc stops the execution.
+func WithGetEnvFunc(getEnvFunc goenvconf.GetEnvFunc) Option {
 	return func(options *transformerOptions) {
-		options.unsafeFunctions = true
-		options.getEnvFunc = getEnvFunc
+		if getEnvFunc != nil {
+			options.getEnvFunc = getEnvFunc
+		}
 	}
 }
 

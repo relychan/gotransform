@@ -153,6 +153,7 @@ A `gotmpl` config has these fields:
 | `contentType` | no       | Decides how the output is produced (see below). Parameters such as `; charset=utf-8` are ignored. |
 | `missingKey`  | no       | What happens when the template reads a map key that does not exist: `default`, `zero`, or `error` (see below). |
 | `maxOutputSize` | no     | Maximum output size in bytes. Execution stops with an error at the write that would exceed it. `0` or unset means no limit. |
+| `allowUnsafeFunctions` | no | Enables the `env`, `expandenv`, and `getHostByName` functions (see [Enabling unsafe functions](#enabling-unsafe-functions)). Defaults to `false`. |
 
 How `contentType` changes the output:
 
@@ -218,24 +219,21 @@ Using one of them makes `NewTransformerFromConfig` return a `function "env" not 
 
 #### Enabling unsafe functions
 
-If you trust the template authors, pass `WithUnsafeTemplateFunctions` to enable all three functions:
+Set `allowUnsafeFunctions` to enable all three functions:
 
-```go
-transformer, err := gotransform.NewTransformerFromConfig(
-	"region",
-	config, // template: {{ env "REGION" | default "us-east-1" }}
-	goenvconf.GetOSEnv,
-	gotransform.WithUnsafeTemplateFunctions(),
-)
+```yaml
+type: gotmpl
+allowUnsafeFunctions: true
+template: '{{ env "REGION" | default "us-east-1" }}'
 ```
 
-This is only a Go option, not a config field, so a config cannot grant itself access to your secrets.
+Anyone who can edit the config can turn this on, so it does not protect against untrusted configs. If you load configs from untrusted sources, reject those that set `allowUnsafeFunctions` before creating the transformer.
 
-- `env` and `expandenv` read variables with the function passed as the third argument. Pass your own function to limit which variables templates can read.
+- `env` and `expandenv` read variables with the function passed as the third argument of `NewTransformerFromConfig`. Pass your own function to limit which variables templates can read.
 - An unset variable is an empty string. Any other error from that function makes `Transform` fail.
 - Variables are read on every `Transform` call, unlike JMESPath defaults, so the function must be safe for concurrent use.
 
-When creating the transformer directly, use `gotmpl.WithUnsafeFunctions(getEnv)`.
+When creating the transformer directly, pass `gotmpl.WithGetEnvFunc(getEnv)` to set that function. It defaults to the process environment.
 
 ## Loading YAML configs
 
