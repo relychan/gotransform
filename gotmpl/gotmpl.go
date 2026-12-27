@@ -27,6 +27,7 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
+	"github.com/hasura/goenvconf"
 	"github.com/relychan/gotransform/transformtypes"
 	"github.com/relychan/goutils/httpheader"
 )
@@ -46,7 +47,7 @@ type GoTemplateTransformer struct {
 }
 
 // NewGoTemplateTransformer creates a new GoTemplateTransformer instance.
-// Functions that reach outside the template input are not defined unless WithUnsafeFunctions is set.
+// Functions that reach outside the template input are not defined unless config.AllowUnsafeFunctions is set.
 func NewGoTemplateTransformer(
 	name string,
 	config *GoTemplateTransformerConfig,
@@ -79,13 +80,16 @@ func NewGoTemplateTransformer(
 		options = append(options, "missingkey="+string(config.MissingKey))
 	}
 
-	var transformerOpts transformerOptions
+	transformerOpts := transformerOptions{getEnvFunc: goenvconf.GetOSEnv}
 
 	for _, opt := range opts {
 		opt(&transformerOpts)
 	}
 
-	funcMap := templateFuncMap(transformerOpts)
+	funcMap := safeFuncMap()
+	if config.AllowUnsafeFunctions {
+		funcMap = unsafeFuncMap(transformerOpts.getEnvFunc)
+	}
 
 	if contentType == contentTypeHTML {
 		result.template, err = htmltemplate.New(name).
@@ -106,23 +110,24 @@ func NewGoTemplateTransformer(
 	return result, nil
 }
 
-// templateFuncMap returns the sprig functions without the ones that reach outside the template input:
+// safeFuncMap returns the sprig functions without the ones that reach outside the template input:
 // env and expandenv read process environment variables (secrets), and getHostByName performs DNS lookups,
-// which can leak data through query names. Templates should only see the data passed to Transform,
-// unless unsafe functions are enabled. In that case env and expandenv use the configured getEnvFunc.
-func templateFuncMap(options transformerOptions) map[string]any {
+// which can leak data through query names. Templates should only see the data passed to Transform.
+func safeFuncMap() map[string]any {
 	funcMap := sprig.GenericFuncMap()
-
-	if options.unsafeFunctions {
-		funcMap["env"] = templateEnv(options.getEnvFunc)
-		funcMap["expandenv"] = templateExpandEnv(options.getEnvFunc)
-
-		return funcMap
-	}
 
 	for _, name := range []string{"env", "expandenv", "getHostByName"} {
 		delete(funcMap, name)
 	}
+
+	return funcMap
+}
+
+// unsafeFuncMap returns all sprig functions, with env and expandenv reading variables with getEnvFunc.
+func unsafeFuncMap(getEnvFunc goenvconf.GetEnvFunc) map[string]any {
+	funcMap := sprig.GenericFuncMap()
+	funcMap["env"] = templateEnv(getEnvFunc)
+	funcMap["expandenv"] = templateExpandEnv(getEnvFunc)
 
 	return funcMap
 }

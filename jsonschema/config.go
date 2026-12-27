@@ -60,6 +60,11 @@ func (TemplateTransformerConfig) JSONSchema() *jsonschema.Schema {
 		Type:        "integer",
 		Minimum:     json.Number("0"),
 	})
+	goTemplateProps.Set("allowUnsafeFunctions", &jsonschema.Schema{
+		Description: "Enable the env, expandenv and getHostByName template functions. " +
+			"They can expose secrets, so only enable this for trusted configs",
+		Type: "boolean",
+	})
 	goTemplateProps.Set("missingKey", &jsonschema.Schema{
 		Description: "What the template does when it reads a map key that does not exist. Defaults to 'default'",
 		Type:        typeString,

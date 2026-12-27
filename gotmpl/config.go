@@ -66,6 +66,10 @@ type GoTemplateTransformerConfig struct {
 	// MaxOutputSize is the maximum size of the template output in bytes. Execution stops with
 	// ErrMaxOutputSizeExceeded at the write that would exceed it. Zero means no limit.
 	MaxOutputSize int64 `json:"maxOutputSize,omitempty" yaml:"maxOutputSize,omitempty"`
+	// AllowUnsafeFunctions enables the template functions that reach outside the template input:
+	// env, expandenv and getHostByName. They can expose secrets and leak data through DNS lookups,
+	// so only enable it if the whole config comes from a trusted source.
+	AllowUnsafeFunctions bool `json:"allowUnsafeFunctions,omitempty" yaml:"allowUnsafeFunctions,omitempty"`
 }
 
 var _ transformtypes.TemplateTransformerConfig = (*GoTemplateTransformerConfig)(nil)
@@ -77,7 +81,11 @@ func (GoTemplateTransformerConfig) Type() transformtypes.TransformTemplateType {
 
 // IsZero checks if the config is empty.
 func (gt GoTemplateTransformerConfig) IsZero() bool {
-	return gt.ContentType == "" && gt.Template == "" && gt.MissingKey == "" && gt.MaxOutputSize == 0
+	return gt.ContentType == "" &&
+		gt.Template == "" &&
+		gt.MissingKey == "" &&
+		gt.MaxOutputSize == 0 &&
+		!gt.AllowUnsafeFunctions
 }
 
 // Equal checks if this instance equals the target value.
@@ -85,7 +93,8 @@ func (gt GoTemplateTransformerConfig) Equal(target GoTemplateTransformerConfig) 
 	return gt.ContentType == target.ContentType &&
 		gt.Template == target.Template &&
 		gt.MissingKey == target.MissingKey &&
-		gt.MaxOutputSize == target.MaxOutputSize
+		gt.MaxOutputSize == target.MaxOutputSize &&
+		gt.AllowUnsafeFunctions == target.AllowUnsafeFunctions
 }
 
 // Validate checks if the config is valid.
@@ -128,6 +137,10 @@ func (gt GoTemplateTransformerConfig) toMap() map[string]any {
 
 	if gt.MaxOutputSize != 0 {
 		result["maxOutputSize"] = gt.MaxOutputSize
+	}
+
+	if gt.AllowUnsafeFunctions {
+		result["allowUnsafeFunctions"] = true
 	}
 
 	return result
