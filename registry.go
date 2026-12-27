@@ -30,6 +30,7 @@ type transformerType struct {
 		name string,
 		config transformtypes.TemplateTransformerConfig,
 		getEnvFunc goenvconf.GetEnvFunc,
+		options transformerOptions,
 	) (TemplateTransformer, error)
 }
 
@@ -40,9 +41,16 @@ var transformerTypes = map[transformtypes.TransformTemplateType]transformerType{
 		func(
 			name string,
 			config *gotmpl.GoTemplateTransformerConfig,
-			_ goenvconf.GetEnvFunc,
+			getEnvFunc goenvconf.GetEnvFunc,
+			options transformerOptions,
 		) (TemplateTransformer, error) {
-			transformer, err := gotmpl.NewGoTemplateTransformer(name, config)
+			var opts []gotmpl.Option
+
+			if options.unsafeTemplateFunctions {
+				opts = append(opts, gotmpl.WithUnsafeFunctions(getEnvFunc))
+			}
+
+			transformer, err := gotmpl.NewGoTemplateTransformer(name, config, opts...)
 			if err != nil {
 				// Return an untyped nil: a nil *GoTemplateTransformer in the interface would not equal nil.
 				return nil, err
@@ -56,6 +64,7 @@ var transformerTypes = map[transformtypes.TransformTemplateType]transformerType{
 			_ string,
 			config *jmes.JMESTransformerConfig,
 			getEnvFunc goenvconf.GetEnvFunc,
+			_ transformerOptions,
 		) (TemplateTransformer, error) {
 			fieldMapping, err := config.Template.Evaluate(getEnvFunc)
 			if err != nil {
@@ -73,7 +82,12 @@ func newTransformerType[T any, C interface {
 	*T
 	transformtypes.TemplateTransformerConfig
 }](
-	build func(name string, config C, getEnvFunc goenvconf.GetEnvFunc) (TemplateTransformer, error),
+	build func(
+		name string,
+		config C,
+		getEnvFunc goenvconf.GetEnvFunc,
+		options transformerOptions,
+	) (TemplateTransformer, error),
 ) transformerType {
 	return transformerType{
 		newConfig: func() transformtypes.TemplateTransformerConfig {
@@ -83,6 +97,7 @@ func newTransformerType[T any, C interface {
 			name string,
 			config transformtypes.TemplateTransformerConfig,
 			getEnvFunc goenvconf.GetEnvFunc,
+			options transformerOptions,
 		) (TemplateTransformer, error) {
 			typedConfig, ok := config.(C)
 			if !ok {
@@ -94,7 +109,7 @@ func newTransformerType[T any, C interface {
 				)
 			}
 
-			return build(name, typedConfig, getEnvFunc)
+			return build(name, typedConfig, getEnvFunc, options)
 		},
 	}
 }
