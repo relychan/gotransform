@@ -209,12 +209,33 @@ failed to execute template: template: profile:2:43: executing "profile" at <.las
 
 ### Template functions
 
-All [sprig functions](https://masterminds.github.io/sprig/) are available except these three, which reach outside the input data:
+All [sprig functions](https://masterminds.github.io/sprig/) are available except these three, which reach outside the input data and are disabled by default:
 
 - `env` and `expandenv`, which read process environment variables and could expose secrets.
 - `getHostByName`, which makes DNS lookups that could leak data.
 
-Using one of them makes `NewTransformerFromConfig` return a `function "env" not defined` error. To use an environment value in a template, add it to the data you pass to `Transform`.
+Using one of them makes `NewTransformerFromConfig` return a `function "env" not defined` error. To use an environment value in a template, add it to the data you pass to `Transform`, or enable the unsafe functions.
+
+#### Enabling unsafe functions
+
+If you trust the template authors, pass `WithUnsafeTemplateFunctions` to enable all three functions:
+
+```go
+transformer, err := gotransform.NewTransformerFromConfig(
+	"region",
+	config, // template: {{ env "REGION" | default "us-east-1" }}
+	goenvconf.GetOSEnv,
+	gotransform.WithUnsafeTemplateFunctions(),
+)
+```
+
+This is only a Go option, not a config field, so a config cannot grant itself access to your secrets.
+
+- `env` and `expandenv` read variables with the function passed as the third argument. Pass your own function to limit which variables templates can read.
+- An unset variable is an empty string. Any other error from that function makes `Transform` fail.
+- Variables are read on every `Transform` call, unlike JMESPath defaults, so the function must be safe for concurrent use.
+
+When creating the transformer directly, use `gotmpl.WithUnsafeFunctions(getEnv)`.
 
 ## Loading YAML configs
 

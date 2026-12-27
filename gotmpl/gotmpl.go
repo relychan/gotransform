@@ -46,9 +46,11 @@ type GoTemplateTransformer struct {
 }
 
 // NewGoTemplateTransformer creates a new GoTemplateTransformer instance.
+// Functions that reach outside the template input are not defined unless WithUnsafeFunctions is set.
 func NewGoTemplateTransformer(
 	name string,
 	config *GoTemplateTransformerConfig,
+	opts ...Option,
 ) (*GoTemplateTransformer, error) {
 	contentType, err := parseMediaType(config.ContentType)
 	if err != nil {
@@ -77,7 +79,13 @@ func NewGoTemplateTransformer(
 		options = append(options, "missingkey="+string(config.MissingKey))
 	}
 
-	funcMap := templateFuncMap()
+	var transformerOpts transformerOptions
+
+	for _, opt := range opts {
+		opt(&transformerOpts)
+	}
+
+	funcMap := templateFuncMap(transformerOpts)
 
 	if contentType == contentTypeHTML {
 		result.template, err = htmltemplate.New(name).
@@ -100,9 +108,17 @@ func NewGoTemplateTransformer(
 
 // templateFuncMap returns the sprig functions without the ones that reach outside the template input:
 // env and expandenv read process environment variables (secrets), and getHostByName performs DNS lookups,
-// which can leak data through query names. Templates should only see the data passed to Transform.
-func templateFuncMap() map[string]any {
+// which can leak data through query names. Templates should only see the data passed to Transform,
+// unless unsafe functions are enabled. In that case env and expandenv use the configured getEnvFunc.
+func templateFuncMap(options transformerOptions) map[string]any {
 	funcMap := sprig.GenericFuncMap()
+
+	if options.unsafeFunctions {
+		funcMap["env"] = templateEnv(options.getEnvFunc)
+		funcMap["expandenv"] = templateExpandEnv(options.getEnvFunc)
+
+		return funcMap
+	}
 
 	for _, name := range []string{"env", "expandenv", "getHostByName"} {
 		delete(funcMap, name)
